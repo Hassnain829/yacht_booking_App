@@ -18,6 +18,7 @@ use App\Http\Controllers\Admin\ExperienceController as AdminExperienceController
 use App\Http\Controllers\Admin\FinanceController as AdminFinanceController;
 use App\Http\Controllers\Admin\FleetController as AdminFleetController;
 use App\Http\Controllers\Admin\HarborController as AdminHarborController;
+use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Admin\PeopleController as AdminPeopleController;
 use App\Http\Controllers\Admin\PromoCodeController as AdminPromoCodeController;
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
@@ -118,6 +119,8 @@ Route::prefix('account')->name('account.')->middleware(['auth', 'active'])->grou
     Route::delete('/', [AccountProfileController::class, 'destroy'])->middleware('throttle:account-security')->name('destroy');
     Route::get('/trips', [AccountTripController::class, 'index'])->name('trips.index');
     Route::get('/trips/{booking}', [AccountTripController::class, 'show'])->where('booking', '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}')->name('trips.show');
+    Route::get('/trips/{booking}/receipt', [AccountTripController::class, 'receipt'])->where('booking', '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}')
+        ->middleware('throttle:files')->name('trips.receipt');
     Route::post('/trips/{booking}/cancel', [AccountTripController::class, 'cancel'])->where('booking', '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}')
         ->middleware(['throttle:cancel', 'idempotent'])->name('trips.cancel');
     Route::controller(AccountPaymentMethodController::class)->prefix('cards')->name('cards.')->middleware('throttle:cards')->group(function () {
@@ -172,6 +175,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
     Route::get('/bookings/calendar', [AdminBookingController::class, 'calendar'])->name('bookings.calendar');
     Route::controller(AdminBookingController::class)->prefix('bookings/{booking:reference}')->name('bookings.')->where(['booking' => 'CYB-[A-Z0-9]{6}'])->group(function () {
         Route::get('/', 'show')->name('show');
+        Route::get('/receipt', 'receipt')->middleware('throttle:files')->name('receipt');
         Route::put('/notes', 'notes')->middleware('throttle:admin')->name('notes');
         Route::post('/status', 'status')->middleware('throttle:admin-sensitive')->name('status');
     });
@@ -230,7 +234,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
     });
     Route::get('/inbox', [AdminPeopleController::class, 'inbox'])->name('inbox.index');
     Route::get('/payouts', [AdminFinanceController::class, 'payouts'])->name('payouts.index');
-    Route::get('/payments', [AdminFinanceController::class, 'payments'])->name('payments.index');
+    // Payments, refunds and disputes (5.5): real data, read only; the CSV export is the filtered list.
+    Route::get('/payments', [AdminPaymentController::class, 'index'])->name('payments.index');
+    Route::get('/payments/export', [AdminPaymentController::class, 'export'])->middleware('throttle:files')->name('payments.export');
     Route::get('/complaints', [AdminFinanceController::class, 'complaints'])->name('complaints.index');
     Route::get('/settings', [AdminSettingsController::class, 'show'])->name('settings');
     Route::put('/settings', [AdminSettingsController::class, 'update'])->middleware('throttle:admin-sensitive')->name('settings.update');

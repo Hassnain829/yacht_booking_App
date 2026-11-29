@@ -60,6 +60,11 @@ class FakeGateway implements PaymentGateway
         return new ProviderRefund('fake_re_'.substr(hash('sha256', $idempotencyKey), 0, 24), RefundStatus::Succeeded);
     }
 
+    public function retrieveRefund(string $refundId): ProviderRefund
+    {
+        return new ProviderRefund($refundId, RefundStatus::Succeeded);
+    }
+
     public function createSetup(string $customerId): SetupStart
     {
         return new SetupStart('fake_seti_'.self::id(), null);

@@ -146,7 +146,9 @@
                         @endforeach
                     </dl>
                     <div class="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-                        <button type="button" data-soon class="inline-flex items-center justify-center gap-2 rounded-full border border-navy-200 px-4 py-2.5 text-sm font-bold text-navy-900 transition hover:border-navy-950 hover:bg-navy-950 hover:text-white"><i data-lucide="file-text" class="h-4 w-4"></i>Receipt</button>
+                        @if ($hasReceipt)
+                            <a href="{{ route('account.trips.receipt', $trip) }}" class="inline-flex items-center justify-center gap-2 rounded-full border border-navy-200 px-4 py-2.5 text-sm font-bold text-navy-900 transition hover:border-navy-950 hover:bg-navy-950 hover:text-white"><i data-lucide="file-text" class="h-4 w-4"></i>Receipt (PDF)</a>
+                        @endif
                         @if ($upcoming)
                             <a href="{{ route('bookings.calendar', $trip) }}" class="inline-flex items-center justify-center gap-2 rounded-full bg-navy-950 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-navy-800"><i data-lucide="calendar-plus" class="h-4 w-4"></i>Add to calendar</a>
                         @endif

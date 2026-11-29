@@ -241,8 +241,8 @@ class CheckoutController extends Controller
         if ($payment instanceof Payment && $gateway->name() === 'stripe' && $payment->provider === 'stripe'
             && $payment->status !== PaymentIntentStatus::Succeeded && $payment->status !== PaymentIntentStatus::Canceled && $payment->provider_intent_id) {
             $intent = $gateway->retrieve($payment);
-            if ($intent->status !== $payment->status) {
-                $confirm->handle($payment, $intent);
+            if ($intent->status !== $payment->status || $intent->failureCode !== $payment->failure_code || $intent->failureMessage !== $payment->failure_message) {
+                $confirm->handle($payment, $intent); // a new state, or another decline (a different card)
             }
         }
 

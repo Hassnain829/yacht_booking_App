@@ -8,6 +8,7 @@
     $me = auth()->user(); // the signed-in admin (the admin area requires login)
     $counts = collect($admin->stats()['actions'])->mapWithKeys(fn ($a) => [$a[1] => $a[2]]);
     $refundsToApprove = \App\Models\Refund::query()->awaitingApproval()->count(); // real since 5.4 (D23)
+    $openDisputes = \App\Models\Dispute::query()->whereNotIn('status', \App\Models\Dispute::CLOSED)->count(); // real since 5.5
     $groups = [
         'Overview' => [
             ['dashboard', 'layout-dashboard', 'Dashboard', route('admin.dashboard'), null],
@@ -32,7 +33,7 @@
         ],
         'Finance' => [
             ['payouts', 'landmark', 'Payouts', route('admin.payouts.index'), $counts['Withdrawals to approve'] ?: null],
-            ['payments', 'credit-card', 'Payments', route('admin.payments.index'), $counts['Failed charges'] ?: null],
+            ['payments', 'credit-card', 'Payments', route('admin.payments.index'), $openDisputes ?: null],
         ],
         'People' => [
             ['users', 'users', 'Users', route('admin.users.index'), null],

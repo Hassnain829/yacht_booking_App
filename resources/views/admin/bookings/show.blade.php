@@ -148,6 +148,9 @@
                 @if ($booking->admin_notes && str_contains($booking->admin_notes, 'refund the guest') && $money['refundable'] > 0)
                     <p class="mt-4 rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-700 ring-1 ring-red-200">This guest paid after the time was taken: refund them with "Refund" above.</p>
                 @endif
+                @if ($booking->amount_paid_cents > 0)
+                    <a href="{{ route('admin.bookings.receipt', $booking->reference) }}" class="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-brass-600 hover:text-brass-700"><i data-lucide="file-text" class="h-4 w-4"></i>Receipt (PDF)</a>
+                @endif
                 @if ($money['card_fee'] > 0)
                     <p class="mt-4 text-xs text-navy-400">Card processing fee: {{ money($money['card_fee'], 'always') }}{{ $booking->payments->contains(fn ($p) => $p->fee_cents === null && $p->status === App\Enums\PaymentIntentStatus::Succeeded) ? ' (estimated)' : '' }}. Stripe keeps it on a refund; it is kept back from the guest's refund once (D23).</p>
                 @endif

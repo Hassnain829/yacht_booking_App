@@ -13,10 +13,12 @@ use App\Models\Booking;
 use App\Models\Refund;
 use App\Services\BookingService;
 use App\Services\CancellationPolicyService;
+use App\Services\ReceiptService;
 use App\Support\Admin\ListQuery;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -130,6 +132,15 @@ class BookingController extends Controller
             'cancelCauses' => RefundReason::cancelCauses(),
             'refundCauses' => RefundReason::refundCauses(),
         ]);
+    }
+
+    /** The booking's receipt PDF (5.5), as the guest gets it. */
+    public function receipt(Booking $booking, ReceiptService $receipts): Response
+    {
+        Gate::authorize('manage-bookings');
+        abort_unless($receipts->isAvailable($booking), 404);
+
+        return $receipts->pdf($booking)->download($receipts->filename($booking));
     }
 
     public function notes(BookingNotesRequest $request, Booking $booking, BookingService $bookings): RedirectResponse

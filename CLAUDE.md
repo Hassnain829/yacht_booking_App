@@ -51,6 +51,8 @@ A Laravel 13 app for **chicagoyachtbooking.com**, a yacht charter marketplace. C
   - No money goes back without the admin. A guest's online cancellation (`CancelBooking::byGuest`) frees the time and only *requests* the refund. The admin approves or declines it, or cancels and refunds from the booking page.
   - Refund amounts come only from `App\Services\CancellationPolicyService`: the booking's policy snapshot, less the card fee (kept once).
   - Money moves only through `App\Services\RefundService`. It is counted on the payment and the booking once, when the provider says it succeeded.
+  - Receipts come from `App\Services\ReceiptService` (dompdf, since 5.5). The nightly `payments:reconcile` (`Reconciler`) re-checks stuck payments and refunds with the provider.
+  - Stripe-side tests use `Tests\Concerns\FakesStripeApi` (the real StripeGateway against a stand-in API), never the network.
 - **Availability** comes only from `App\Services\AvailabilityService` (PLAN §7.2, since 4.2):
   - A boat has **start times** per weekday (Boatsetter-style) on the `App\Support\StartTimes` grid (every half hour, 05:00–22:00, Chicago time), not opening hours. Experience start times sit on the same grid.
   - Anything that needs a boat's busy time (holds, captain offers, extensions) reads `busyIntervals()`, never its own query.

@@ -115,6 +115,13 @@ class StripeGateway implements PaymentGateway
         return new ProviderRefund($refund->id, RefundStatus::fromStripe($refund->status), $refund->failure_reason ?? null);
     }
 
+    public function retrieveRefund(string $refundId): ProviderRefund
+    {
+        $refund = $this->stripe->refunds->retrieve($refundId);
+
+        return new ProviderRefund($refund->id, RefundStatus::fromStripe($refund->status), $refund->failure_reason ?? null);
+    }
+
     public function createSetup(string $customerId): SetupStart
     {
         $setup = $this->stripe->setupIntents->create([

@@ -46,7 +46,7 @@ class AdminPagesTest extends TestCase
             'users' => ['/admin/users', 'Users', 'Everyone'],
             'inbox' => ['/admin/inbox', 'Inbox', 'Company outing for 35 people'],
             'payouts' => ['/admin/payouts', 'Payouts', 'PO-9C4T2X'],
-            'payments' => ['/admin/payments', 'Payments', 'Card declined'],
+            'payments' => ['/admin/payments', 'Payments', 'Card payments, refunds and disputes'],
             'complaints' => ['/admin/complaints', 'Complaints', 'Cleanliness'],
             'promo codes' => ['/admin/promo-codes', 'Promo codes', 'Add a promo code'],
             'add promo code' => ['/admin/promo-codes/create', 'Promo codes', 'Uses per guest'],

@@ -45,6 +45,9 @@ interface PaymentGateway
     /** Send money back to the card that paid, once (the idempotency key). */
     public function refund(Payment $payment, int $amountCents, string $idempotencyKey, array $metadata = []): ProviderRefund;
 
+    /** A refund as the provider sees it now (the nightly reconcile, 5.5). */
+    public function retrieveRefund(string $refundId): ProviderRefund;
+
     /** Start saving a card without paying (the account's "Add a card"). */
     public function createSetup(string $customerId): SetupStart;
 

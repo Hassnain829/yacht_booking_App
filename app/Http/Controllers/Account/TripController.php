@@ -10,11 +10,13 @@ use App\Http\Requests\Account\CancelTripRequest;
 use App\Models\Booking;
 use App\Services\CancellationPolicyService;
 use App\Services\PublicCatalog;
+use App\Services\ReceiptService;
 use App\Services\SettingsService;
 use App\Support\Booking\CancelReasons;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -69,11 +71,21 @@ class TripController extends Controller
             'upcoming' => $upcoming,
             'refund' => $upcoming && $booking->starts_at->greaterThan($now) ? $policy->preview($booking, $now) : null,
             'cancelReasons' => CancelReasons::OPTIONS,
+            'hasReceipt' => app(ReceiptService::class)->isAvailable($booking),
             'payment' => $booking->payments->last(),
             'complaintUntil' => $complaintUntil,
             'canReport' => $booking->status === BookingStatus::Completed && $complaintUntil->greaterThan($now),
             'business' => config('site.business'),
         ]);
+    }
+
+    /** The receipt PDF of the guest's own paid trip (5.5). */
+    public function receipt(Booking $booking, ReceiptService $receipts): Response
+    {
+        Gate::authorize('view', $booking);
+        abort_unless($receipts->isAvailable($booking), 404);
+
+        return $receipts->pdf($booking)->download($receipts->filename($booking));
     }
 
     /** "Cancel trip": the time is freed; the refund the policy gives is asked for and waits for the admin (D23). */

@@ -7,7 +7,8 @@ use App\Support\Demo\DemoAdmin;
 use Illuminate\View\View;
 
 /**
- * Withdrawals (approve / reject / hold, pause owner payouts), payments and complaints.
+ * Withdrawals (approve / reject / hold, pause owner payouts) and complaints — demo until Phase 7. Payments, refunds
+ * and disputes are real since 5.5 (PaymentController).
  * Phase 7: PayoutService / ComplaintService; every action needs password.confirm + reason + audit entry.
  */
 class FinanceController extends Controller
@@ -18,11 +19,6 @@ class FinanceController extends Controller
             'withdrawals' => $admin->withdrawals(),
             'money' => config('demo_owner.money'),
         ]);
-    }
-
-    public function payments(DemoAdmin $admin): View
-    {
-        return view('admin.finance.payments', ['payments' => $admin->payments()]);
     }
 
     public function complaints(DemoAdmin $admin): View
