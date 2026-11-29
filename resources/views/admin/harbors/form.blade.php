@@ -64,7 +64,8 @@
 
                 <x-admin.card title="On the site">
                     <div class="space-y-5">
-                        <x-form.checkbox name="is_active" hidden-zero :checked="$harbor->is_active">Show this harbor<span class="block text-xs text-navy-500">Hidden harbors can't be chosen for new boats.</span></x-form.checkbox>
+                        <x-form.checkbox name="is_active" hidden-zero :checked="$harbor->is_active">Show this harbor<span class="block text-xs text-navy-500">Hidden harbors can't be chosen for new boats. The site lists a harbor once it has a boat on the site.</span></x-form.checkbox>
+                        <x-form.checkbox name="owners_can_list" hidden-zero :checked="$harbor->owners_can_list">Owners keep boats here<span class="block text-xs text-navy-500">Offered in List your boat under "Where is your boat kept?". Turn off for a boarding point only (like Navy Pier).</span></x-form.checkbox>
                         <x-form.input name="sort" label="Order" type="number" :value="$harbor->sort" required min="0" max="9999" hint="Lower numbers come first." />
                     </div>
                 </x-admin.card>

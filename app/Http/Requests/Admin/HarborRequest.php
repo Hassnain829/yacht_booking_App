@@ -50,6 +50,7 @@ class HarborRequest extends FormRequest
             'lat' => ['nullable', 'required_with:lng', 'numeric', 'between:-90,90', 'decimal:0,6'],
             'lng' => ['nullable', 'required_with:lat', 'numeric', 'between:-180,180', 'decimal:0,6'],
             'is_active' => ['required', 'boolean'],
+            'owners_can_list' => ['required', 'boolean'],
             'sort' => ['required', 'integer', 'min:0', 'max:9999'],
             'image' => ['nullable', SafeUpload::image()],
             'remove_image' => ['nullable', 'boolean'],

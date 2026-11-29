@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -30,7 +31,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'slug', 'title', 'short', 'description', 'highlights',
     'type', 'category', 'make', 'model', 'year', 'length_ft', 'registration_no', 'uscg_inspected', 'max_guests',
     'staterooms', 'sleeps', 'beds', 'heads', 'engine_count', 'engine_type', 'engine_model', 'horsepower', 'engine_year',
-    'harbor_id', 'location_type', 'street', 'city', 'state', 'zip', 'country', 'lat', 'lng',
+    'harbor_id', 'location_type', 'marina_name', 'slip_number', 'dock_pier', 'street', 'city', 'state', 'zip', 'country', 'lat', 'lng',
     'cancellation_policy_id', 'rules', 'advance_notice_minutes', 'allow_multiple_bookings', 'buffer_minutes', 'extensions_enabled',
     'renter_operated_allowed', 'captain_source', 'fishing_charter', 'fuel_policy',
     'hourly_rate_cents', 'weekend_multiplier_bp', 'min_hours', 'durations', 'duration_prices', 'weekend_fixed_prices',
@@ -67,6 +68,12 @@ class Boat extends Model implements Trashable
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /** @return HasOne<BoatInsurance, $this> */
+    public function insurance(): HasOne
+    {
+        return $this->hasOne(BoatInsurance::class);
     }
 
     /** @return BelongsTo<Harbor, $this> */

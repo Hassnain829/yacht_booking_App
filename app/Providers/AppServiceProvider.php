@@ -143,6 +143,8 @@ class AppServiceProvider extends ServiceProvider
         // A guest cancelling a trip (5.4) and managing saved cards (5.3).
         RateLimiter::for('cancel', fn (Request $request) => Limit::perMinute(5)->by($perVisitor($request)));
         RateLimiter::for('cards', fn (Request $request) => Limit::perMinute(10)->by($perVisitor($request)));
+        // The owner's listing wizard (6.1 / 6.2): "Get started" and each saved step.
+        RateLimiter::for('listing', fn (Request $request) => Limit::perMinute(60)->by($perVisitor($request)));
 
         // Files: uploads (listing photos, documents, complaint photos — Phases 3.4, 6, 7) and opening a private file.
         RateLimiter::for('uploads', fn (Request $request) => Limit::perMinute(30)->by($perVisitor($request)));

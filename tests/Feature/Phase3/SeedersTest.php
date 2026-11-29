@@ -16,6 +16,7 @@ use App\Models\Harbor;
 use App\Models\Media;
 use App\Models\Setting;
 use Database\Seeders\CatalogSeeder;
+use Database\Seeders\ChicagoHarborsSeeder;
 use Database\Seeders\DemoFleetSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -63,7 +64,9 @@ class SeedersTest extends TestCase
         $this->assertSame(72, Setting::query()->where('key', 'payout_delay_hours')->value('value'));
         $this->assertSame(config('site.business.email'), Setting::query()->where('key', 'business_email')->value('value'));
 
-        $this->assertSame(collect(config('demo.harbors'))->pluck('slug')->all(), Harbor::query()->orderBy('sort')->pluck('slug')->all());
+        $parkDistrict = array_column(ChicagoHarborsSeeder::HARBORS, 'slug');
+        $this->assertSame(array_values(array_unique([...collect(config('demo.harbors'))->pluck('slug')->all(), ...$parkDistrict])), Harbor::query()->orderBy('sort')->pluck('slug')->all(), 'the demo harbors, then the other Park District harbors (6.1)');
+        $this->assertSame(['navypier'], Harbor::query()->where('owners_can_list', false)->pluck('slug')->all(), 'Navy Pier is a boarding point only');
         $this->assertSame(8, Experience::count());
         $this->assertSame(7, Addon::count());
 

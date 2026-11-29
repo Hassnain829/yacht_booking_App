@@ -9,8 +9,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * Phase 1.4 — owner screens (demo owner, no login yet) and the List Your Boat wizard.
- * Phase 2 adds: guest → login, customer → 403/redirect, other owner's boat → 404.
+ * Phase 1.4 — owner screens (demo owner, no login yet). Phase 2 adds: guest → login, customer → 403/redirect.
+ * My boats and the List Your Boat wizard are real since 6.1 / 6.2: tests in Phase6.
  */
 class OwnerPagesTest extends TestCase
 {
@@ -41,7 +41,7 @@ class OwnerPagesTest extends TestCase
     {
         return [
             'dashboard' => ['/owner', 'Dashboard', ['Owner dashboard', 'Marcus Reed', 'Completed bookings', 'List a new boat']],
-            'boats' => ['/owner/boats', 'My boats', ['Lady Grace', 'Pending review', 'In progress', 'id="local-boat-template"']],
+            'boats' => ['/owner/boats', 'My boats', ['listed a boat yet', 'List a new boat']], // real since 6.1: Phase6/ListingStartTest
             'bookings' => ['/owner/bookings', 'Bookings', ['Upcoming trips', 'CYB-7Q2M4K', 'Captain to be assigned']],
             'calendar' => ['/owner/calendar', 'Calendar', ['id="owner-calendar"', 'data-calendar=']],
             'earnings' => ['/owner/earnings', 'Earnings', ['How earnings work', 'Statement', 'Complaint deduction']],
@@ -133,51 +133,8 @@ class OwnerPagesTest extends TestCase
         $this->get('/owner/complaints')->assertOk()->assertDontSee('<img src=x', false)->assertSee('&lt;img src=x onerror=alert(1)&gt;', false);
     }
 
-    /* ------------------------------------------------------------------ wizard */
-
-    public function test_wizard_starts_empty_with_the_options_and_owner_details(): void
-    {
-        $html = $this->get('/list-your-boat?new=1')
-            ->assertOk()
-            ->assertSee('<meta name="robots" content="noindex">', false)
-            ->assertSee('id="wizard-bar"', false)
-            ->getContent();
-
-        $data = $this->embedded($html, 'data-listing');
-        $this->assertNull($data['listing']);
-        $this->assertTrue($data['isNew']);
-        $this->assertSame(2000, $data['commissionBp']);
-        $this->assertContains('Sea Ray', $data['options']['makes']);
-        $this->assertSame(5000, $data['options']['pricing']['hourly_min_cents']);
-        $this->assertSame('Marcus', $data['owner']['first_name']);
-        $this->assertDoesNotMatchRegularExpression('/<script(?![^>]*\ssrc=)[^>]*>/i', $html);
-    }
-
-    public function test_wizard_opens_an_existing_listing_with_its_pricing(): void
-    {
-        $data = $this->embedded($this->get('/list-your-boat?listing='.self::APPROVED.'&step=pricing')->assertOk()->getContent(), 'data-listing');
-
-        $this->assertSame('pricing', $data['step']);
-        $this->assertSame(self::APPROVED, $data['listing']['id']);
-        $this->assertSame('approved', $data['listing']['status']);
-        $this->assertSame(['hourly' => '380', 'min_hours' => 3, 'weekend_markup_bp' => 1500, 'cleaning_fee' => '120', 'fixed' => []], $data['listing']['pricing']);
-        $this->assertStringStartsWith('http', $data['listing']['photos'][0]);
-    }
-
-    public function test_wizard_rejects_unknown_listings_and_steps(): void
-    {
-        $this->get('/list-your-boat?listing=01JDQ7M3K8R2V5X9C4B6N0P1TZ')->assertNotFound();
-        $this->get('/list-your-boat?listing[]='.self::APPROVED)->assertNotFound();
-        $this->get('/list-your-boat?listing=')->assertNotFound();
-
-        $data = $this->embedded($this->get('/list-your-boat?step=%3Cscript%3E')->assertOk()->getContent(), 'data-listing');
-        $this->assertNull($data['step']);
-        $this->assertFalse($data['isNew']);
-    }
-
     public function test_dev_only_owner_links_point_to_real_routes(): void
     {
         $this->get('/owner')->assertSee(route('owner.calendar'), false)->assertSee(route('owner.earnings'), false)->assertSee(route('owner.payouts.index'), false);
-        $this->get('/owner/boats')->assertSee(route('owner.calendar', ['boat' => self::APPROVED]), false);
     }
 }

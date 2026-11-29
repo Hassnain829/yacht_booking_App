@@ -31,3 +31,27 @@ export function charterCents({ hourlyCents, markupBp, fixedCents = {} }, hours, 
 export function ownerNetCents(charter, cleaningCents, commissionBp) {
     return charter - Math.round((charter * commissionBp) / 10000) + cleaningCents;
 }
+
+/**
+ * The rough monthly earnings on the listing start page and in the wizard header (PLAN 6.1, rule-based). Same rule
+ * as App\Support\Listing\EarningsEstimate: the typical hourly price for the boat's length × the booked hours per
+ * month, +bonus for a boat built in the last `newer_boat_years`, less the commission — in whole dollars.
+ *
+ * @param {number} lengthFt
+ * @param {number|null} year
+ * @param {{ hourly_by_length: {max_ft: number, hourly_cents: number}[], booked_hours_per_month: number, newer_boat_years: number, newer_boat_bonus_bp: number }} table
+ * @param {number} commissionBp
+ * @param {number} [currentYear]
+ * @returns {number|null} cents
+ */
+export function estimateMonthlyCents(lengthFt, year, table, commissionBp, currentYear = new Date().getFullYear()) {
+    const length = Number(lengthFt);
+    if (!Number.isFinite(length) || length < 1) return null;
+    const rows = table.hourly_by_length;
+    const hourly = (rows.find((row) => length <= row.max_ft) ?? rows[rows.length - 1]).hourly_cents;
+    let gross = hourly * table.booked_hours_per_month;
+    if (year && Number(year) >= currentYear - table.newer_boat_years) {
+        gross = Math.round((gross * (10000 + table.newer_boat_bonus_bp)) / 10000);
+    }
+    return Math.round((gross * (10000 - commissionBp)) / 10000 / 100) * 100;
+}

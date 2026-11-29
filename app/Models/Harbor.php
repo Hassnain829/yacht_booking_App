@@ -13,8 +13,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Storage;
 
-/** Where guests board (PLAN §6.2). The admin manages harbors in Admin → Harbors (3.4.1); URLs use the slug. */
-#[Fillable(['slug', 'name', 'area', 'address', 'lat', 'lng', 'map_query', 'notes', 'image_path', 'is_active', 'sort'])]
+/**
+ * A Chicago harbor (PLAN §6.2): where guests board, and where owners keep their boats (`owners_can_list`, 6.1 — Navy
+ * Pier is a boarding point only). The admin manages harbors in Admin → Harbors (3.4.1); URLs use the slug. The public
+ * site lists a harbor once it has a boat on the site (PublicCatalog).
+ */
+#[Fillable(['slug', 'name', 'area', 'address', 'lat', 'lng', 'map_query', 'notes', 'image_path', 'is_active', 'owners_can_list', 'sort'])]
 #[Hidden(['id'])]
 class Harbor extends Model implements Trashable
 {
@@ -36,6 +40,18 @@ class Harbor extends Model implements Trashable
     public function scopeActive(Builder $query): void
     {
         $query->where('is_active', true)->orderBy('sort');
+    }
+
+    /** The harbors an owner can pick in List your boat, A → Z. @param Builder<self> $query */
+    public function scopeForListings(Builder $query): void
+    {
+        $query->where('is_active', true)->where('owners_can_list', true)->orderBy('name');
+    }
+
+    /** "DuSable Harbor (Downtown · Streeterville)" — how List your boat names it. */
+    public function listingLabel(): string
+    {
+        return $this->name.($this->area ? ' ('.$this->area.')' : '');
     }
 
     public function imageUrl(): ?string
@@ -89,6 +105,7 @@ class Harbor extends Model implements Trashable
             'lat' => 'decimal:6',
             'lng' => 'decimal:6',
             'is_active' => 'boolean',
+            'owners_can_list' => 'boolean',
         ];
     }
 }

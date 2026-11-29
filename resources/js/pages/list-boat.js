@@ -5,17 +5,19 @@
  * Rules kept from the mockup (PLAN §7.7): 4 photos minimum, > 32 ft can't be renter-operated,
  * > 33 ft must be captained, commercial insurance has its own step.
  *
- * PHASE 1 DEMO: new drafts are saved in this browser (lib/listing-store.js). Phase 3: one JSON PATCH
- * per step to the server (ListingRequest validates every value against config/listing.php),
- * photos uploaded through MediaService. Everything here is rendered with the escaping html`` template.
+ * Since 6.2 the draft lives on the server (ListingController): "Continue" moves on at once and the step is saved in
+ * the background with its own JSON PATCH (a FormRequest per step re-checks every value; see "Saving" below), photos
+ * are uploaded through MediaService, and the owner resumes where they left off. The steps the server offers come in `data.steps` (6.3 adds availability → submit; until
+ * then the boat details end on a "saved" screen). Everything here is rendered with the escaping html`` template.
  */
 import { html, setHtml, trusted, safeUrl, safeImageSrc } from '../lib/dom.js';
 import { renderIcons } from '../lib/icons.js';
 import { toast } from '../lib/toast.js';
 import { formatCents, formatBp } from '../lib/money.js';
 import { formatDate, formatTime } from '../lib/dates.js';
-import { listingStore, listingTitle } from '../lib/listing-store.js';
-import { dollarsToCents, charterCents, ownerNetCents, weekendRateCents } from '../lib/owner-estimate.js';
+import { http, HttpError } from '../lib/http.js';
+import { listingTitle } from '../lib/listing.js';
+import { dollarsToCents, charterCents, ownerNetCents, weekendRateCents, estimateMonthlyCents } from '../lib/owner-estimate.js';
 
 const DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
 const TIMES = Array.from({ length: 35 }, (_, i) => {
@@ -53,7 +55,7 @@ export default function listBoat() {
         submitted_at: '',
         original_status: '',
         insurance_type: '',
-        location: { type: '', country: 'United States', street: '', city: 'Chicago', state: 'IL', zip: '' },
+        location: { type: '', harbor: '', marina: '', slip: '', dock: '', country: 'United States', street: '', city: 'Chicago', state: 'IL', zip: '' },
         title: '',
         description: '',
         cancellation: 'flexible',
@@ -63,7 +65,7 @@ export default function listBoat() {
         navigation: [],
         photos: [],
         photos_skipped: false,
-        specs: { registration: '', year: '', make: '', model: '', type: '', length: '', category: '', engines: '', horsepower: '', engine_year: '', engine_type: '', staterooms: '', sleeps: '', beds: '', passengers: '' },
+        specs: { registration: '', year: '', make: '', make_other: '', model: '', type: '', length: '', category: '', engines: '', horsepower: '', engine_year: '', engine_type: '', staterooms: '', sleeps: '', beds: '', passengers: '' },
         availability: { mode: 'default', days: Object.fromEntries(DAYS.map(([k]) => [k, { on: true, start: '08:00', end: '18:00' }])) },
         advance_notice: '1h',
         multi_booking: { allow: '', buffer: '1h' },
@@ -85,7 +87,9 @@ export default function listBoat() {
             if (!(key in saved)) continue;
             const b = base[key];
             const v = saved[key];
-            if (key === 'fixed') {
+            if (key === 'photos') {
+                out.photos = Array.isArray(v) ? v.filter((x) => isObj(x) && typeof x.id === 'string' && typeof x.url === 'string') : [];
+            } else if (key === 'fixed') {
                 out.fixed = isObj(v) ? Object.fromEntries(Object.entries(v).filter(([h, p]) => /^\d{1,2}$/.test(h) && typeof p === 'string')) : {};
             } else if (isObj(b)) {
                 out[key] = mergeShape(b, v);
@@ -98,27 +102,10 @@ export default function listBoat() {
         return out;
     }
 
-    let s;
-    let restored = false;
-    const draftId = new URLSearchParams(window.location.search).get('draft') ?? '';
-    if (data.listing) {
-        const local = listingStore.get(data.listing.id);
-        s = mergeShape(mergeShape(blank(), data.listing), local ?? {});
-        s.original_status = data.listing.status;
-        restored = Boolean(local);
-    } else if (/^BL-[A-Z0-9]{1,20}$/.test(draftId) && listingStore.get(draftId)) {
-        s = mergeShape(blank(), listingStore.get(draftId));
-        restored = true;
-    } else if (!data.isNew) {
-        const draft = listingStore.all().find((l) => l.status === 'draft' && String(l.id).startsWith('BL-'));
-        if (draft) {
-            s = mergeShape(blank(), draft);
-            restored = s.step !== 'intro';
-        }
-    }
-    if (!s) s = blank();
+    const s = mergeShape(blank(), data.listing);
+    s.original_status = data.listing.status;
     if (data.step) s.step = data.step;
-    if (s.step === 'done') s.step = 'review';
+    const restored = s.step !== 'intro';
     let returnToReview = false;
     let lastStep = null;
 
@@ -130,6 +117,11 @@ export default function listBoat() {
         if (isObj(target)) target[last] = value;
     };
     const len = () => Number(s.specs.length) || 0;
+    const locationFields = () => O.location_fields[s.location.type] ?? [];
+    const marinaType = () => locationFields().includes('marina');
+    const ourHarbor = () => marinaType() && Boolean(s.location.harbor) && s.location.harbor !== 'other';
+    const categories = () => (s.specs.type ? O.categories_by_type[s.specs.type === 'sail' ? 'Sail' : 'Power'] : []);
+    let uploading = false;
     const rec = () => s.insurance_type !== 'commercial';
     const sortedDurations = () => [...s.durations].sort((a, b) => a - b);
 
@@ -352,6 +344,7 @@ export default function listBoat() {
         /* ---------------- Boat details ---------------- */
         {
             id: 'insuranceType', section: 1,
+            save: () => ['insuranceType', { insurance_type: s.insurance_type }],
             left: () => ({ title: 'What type of insurance do you have?', text: 'You must have existing insurance in order for your boat to be approved. This can be recreational boat insurance or commercial charter operator insurance.' }),
             valid: () => Boolean(s.insurance_type),
             body: () => html`<div class="space-y-5">
@@ -367,23 +360,38 @@ export default function listBoat() {
             </div>`,
         },
         {
-            id: 'location', section: 1,
+            id: 'location', section: 1, errors: 'location.',
+            save: () => ['location', { type: s.location.type, harbor: s.location.harbor, marina: s.location.marina, slip: s.location.slip, dock: s.location.dock, street: s.location.street, city: s.location.city, state: s.location.state, zip: s.location.zip }],
             left: () => ({ title: 'Where is your boat?', text: "To protect your privacy, we only show your boat's exact location to guests once you've confirmed their trip." }),
-            valid: () => Boolean(s.location.type && s.location.street.trim() && s.location.city.trim() && s.location.state && s.location.zip.trim()),
-            body: () => html`
+            valid: () => {
+                const l = s.location;
+                if (!l.type) return false;
+                if (marinaType() && !l.harbor) return false;
+                if (marinaType() && l.harbor === 'other' && !l.marina.trim()) return false;
+                return ourHarbor() || Boolean(l.street.trim() && l.city.trim() && l.state && /^\d{5}(-\d{4})?$/.test(l.zip.trim()));
+            },
+            body: () => {
+                const fields = locationFields();
+                return html`
                 ${field({ label: 'Location type', bind: 'location.type', options: O.location_types, required: true, rerender: true })}
                 ${s.location.type ? html`
                     <div class="mt-6 grid gap-5 sm:grid-cols-2">
-                        ${field({ label: 'Country / Territory', bind: 'location.country', options: O.countries, required: true, span: 'sm:col-span-2' })}
-                        ${field({ label: 'Street address', bind: 'location.street', placeholder: 'e.g. 111 N Lake Shore Dr', required: true, span: 'sm:col-span-2', attrs: 'autocomplete="address-line1" maxlength="120"' })}
-                        ${field({ label: 'City', bind: 'location.city', required: true, attrs: 'autocomplete="address-level2" maxlength="60"' })}
-                        ${field({ label: 'State / Province', bind: 'location.state', options: O.states, required: true })}
-                        ${field({ label: 'Zip code', bind: 'location.zip', placeholder: '60601', required: true, attrs: 'inputmode="numeric" maxlength="10" autocomplete="postal-code"' })}
+                        ${marinaType() ? field({ label: 'Harbor or marina', bind: 'location.harbor', options: [...O.harbors, ['other', 'Another marina in the Chicago area']], required: true, span: 'sm:col-span-2', rerender: true }) : ''}
+                        ${marinaType() && s.location.harbor === 'other' ? field({ label: 'Marina name', bind: 'location.marina', required: true, span: 'sm:col-span-2', attrs: 'maxlength="120"' }) : ''}
+                        ${fields.includes('slip') ? field({ label: s.location.type === 'Marina mooring' ? 'Mooring number' : 'Slip number', bind: 'location.slip', attrs: 'maxlength="30"' }) : ''}
+                        ${fields.includes('dock') ? field({ label: 'Dock / Pier', bind: 'location.dock', attrs: 'maxlength="60"' }) : ''}
+                        ${ourHarbor() ? '' : html`
+                            ${field({ label: 'Street address', bind: 'location.street', placeholder: 'e.g. 111 N Lake Shore Dr', required: true, span: 'sm:col-span-2', attrs: 'autocomplete="address-line1" maxlength="255"' })}
+                            ${field({ label: 'City', bind: 'location.city', required: true, attrs: 'autocomplete="address-level2" maxlength="120"' })}
+                            ${field({ label: 'State', bind: 'location.state', options: O.states, required: true })}
+                            ${field({ label: 'Zip code', bind: 'location.zip', placeholder: '60601', required: true, attrs: 'inputmode="numeric" maxlength="10" autocomplete="postal-code"' })}`}
                     </div>
-                    <p class="mt-5 flex items-center gap-2 text-xs text-navy-500"><i data-lucide="lock" class="h-4 w-4 text-brass-500"></i>Your exact address is only shared with confirmed guests.</p>` : ''}`,
+                    <p class="mt-5 flex items-center gap-2 text-xs text-navy-500"><i data-lucide="lock" class="h-4 w-4 text-brass-500"></i>Your exact address is only shared with confirmed guests.</p>` : ''}`;
+            },
         },
         {
-            id: 'title', section: 1,
+            id: 'title', section: 1, errors: '',
+            save: () => ['title', { title: s.title, description: s.description }],
             left: () => ({
                 title: 'Your boat listing',
                 tips: tipsCard('This is what renters will see when looking for boats in Chicago. You can always edit this later.', html`
@@ -404,6 +412,7 @@ export default function listBoat() {
         },
         {
             id: 'cancellation', section: 1,
+            save: () => ['cancellation', { cancellation: s.cancellation }],
             left: () => ({ title: 'Cancellation policy', text: html`Select how you want to handle trip cancellations. <a href="${safeUrl(data.urls.policies)}" target="_blank" rel="noopener" class="font-semibold text-brass-300 hover:underline">Learn more</a> about our cancellation options.` }),
             valid: () => Boolean(s.cancellation),
             body: () => html`<div class="space-y-4">${O.cancellation.map((c) => {
@@ -417,11 +426,13 @@ export default function listBoat() {
         },
         {
             id: 'rules', section: 1,
+            save: () => ['rules', { allowed: s.rules }],
             left: () => ({ title: 'What is allowed on your boat?', text: 'Select everything guests are allowed to bring or do on board. Anything you leave unchecked is not allowed.' }),
             body: () => checkTiles('rules', O.rules),
         },
         {
             id: 'features', section: 1,
+            save: () => ['features', { amenities: [...s.features, ...s.extras, ...s.navigation] }],
             left: () => ({ title: 'Boat features', text: 'Show off what you offer on your boat! Renters are more likely to choose boats with lots of features that enable them to have a fun time on the water.' }),
             body: () => html`
                 ${h3('Features')}<div class="mt-4">${checkTiles('features', O.features)}</div>
@@ -441,17 +452,18 @@ export default function listBoat() {
                 const count = Math.max(R.min_photos, n + 1);
                 const tiles = Array.from({ length: count }, (_, i) => {
                     if (i < n) {
+                        const photo = s.photos[i];
                         return html`
                         <div class="group relative aspect-[4/3] overflow-hidden rounded-2xl bg-navy-50 ring-1 ring-navy-100">
-                            <img src="${safeImageSrc(s.photos[i])}" alt="Boat photo ${i + 1}" class="h-full w-full object-cover">
-                            ${i === 0 ? html`<span class="absolute left-2 top-2">${badge('Cover photo')}</span>` : html`<button type="button" data-cover-photo="${i}" class="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-navy-900 opacity-0 transition group-hover:opacity-100 focus:opacity-100">Make cover</button>`}
-                            <button type="button" data-remove-photo="${i}" class="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-navy-950/80 text-white hover:bg-red-600" aria-label="Remove photo ${i + 1}"><i data-lucide="x" class="h-4 w-4"></i></button>
+                            <img src="${safeImageSrc(photo.url)}" alt="Boat photo ${i + 1}" class="h-full w-full object-cover">
+                            ${i === 0 ? html`<span class="absolute left-2 top-2">${badge('Cover photo')}</span>` : html`<button type="button" data-cover-photo="${photo.id}" class="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-navy-900 opacity-0 transition group-hover:opacity-100 focus:opacity-100">Make cover</button>`}
+                            <button type="button" data-remove-photo="${photo.id}" class="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-navy-950/80 text-white hover:bg-red-600" aria-label="Remove photo ${i + 1}"><i data-lucide="x" class="h-4 w-4"></i></button>
                         </div>`;
                     }
                     if (i === n) {
                         return html`
-                        <button type="button" data-pick-photos ${n >= MAX_PHOTOS ? trusted('disabled') : ''} class="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brass-400 bg-brass-50/60 text-brass-700 transition hover:bg-brass-50 disabled:opacity-40">
-                            <i data-lucide="upload" class="h-6 w-6"></i><span class="text-xs font-bold">${n === 0 ? 'Upload cover photo' : 'Add photo'}</span>
+                        <button type="button" data-pick-photos ${n >= MAX_PHOTOS || uploading ? trusted('disabled') : ''} class="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brass-400 bg-brass-50/60 text-brass-700 transition hover:bg-brass-50 disabled:opacity-40">
+                            <i data-lucide="${uploading ? 'loader' : 'upload'}" class="h-6 w-6"></i><span class="text-xs font-bold">${uploading ? 'Uploading…' : n === 0 ? 'Upload cover photo' : 'Add photo'}</span>
                         </button>`;
                     }
                     return html`<div class="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-navy-100 text-navy-300"><i data-lucide="camera" class="h-6 w-6"></i><span class="text-xs font-semibold">Photo ${i + 1}</span></div>`;
@@ -464,29 +476,30 @@ export default function listBoat() {
                         <p class="mx-auto mt-2 max-w-md text-xs text-navy-400">Avoid photos with company logos and phone numbers. Photos at least 960px wide display best. Accepted formats: JPG, PNG, GIF, WEBP. Max file size: ${R.max_photo_mb} MB.</p>
                     </div>
                     <div class="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">${tiles}</div>
-                    <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="mt-4 text-xs">
                         <span class="font-bold ${n >= R.min_photos ? 'text-emerald-700' : 'text-navy-500'}">${n} of ${R.min_photos} minimum photos added</span>
-                        <button type="button" data-sample-photos class="font-bold text-navy-400 underline underline-offset-2 hover:text-navy-700">Demo: use sample photos</button>
                     </div>`;
             },
         },
         {
-            id: 'specs', section: 1,
+            id: 'specs', section: 1, errors: 'specs.',
+            save: () => ['specs', { ...s.specs }],
             left: () => ({ title: 'Boat specifications', text: "Please add your boat's specifications. These help renters (and our insurance partner) understand your boat." }),
             valid: () => {
                 const p = s.specs;
-                return Boolean(p.year && p.make && p.model.trim() && p.type && Number(p.length) > 0 && p.category && Number(p.passengers) > 0);
+                return Boolean(p.year && p.make && (p.make !== 'Other' || p.make_other.trim()) && p.model.trim() && p.type && Number(p.length) > 0 && categories().includes(p.category) && Number(p.passengers) > 0);
             },
             body: () => html`
                 ${h3('General information')}
                 <div class="mt-4 grid gap-5 sm:grid-cols-2">
-                    ${field({ label: 'Boat registration number / HIN', bind: 'specs.registration', placeholder: 'AA1234SS', attrs: 'maxlength="20"' })}
+                    ${field({ label: 'Boat registration number / HIN', bind: 'specs.registration', placeholder: 'IL1234AB', hint: 'Letters and digits, no spaces.', attrs: 'maxlength="17"' })}
                     ${field({ label: 'Year', bind: 'specs.year', options: YEARS, required: true })}
-                    ${field({ label: 'Make', bind: 'specs.make', options: O.makes, required: true })}
-                    ${field({ label: 'Model', bind: 'specs.model', placeholder: 'e.g. Antares 10.80', required: true, attrs: 'maxlength="60"' })}
-                    ${field({ label: 'Type', bind: 'specs.type', options: O.types, required: true })}
+                    ${field({ label: 'Make', bind: 'specs.make', options: O.makes, required: true, rerender: true })}
+                    ${s.specs.make === 'Other' ? field({ label: 'Enter the make', bind: 'specs.make_other', required: true, attrs: 'maxlength="60"' }) : ''}
+                    ${field({ label: 'Model', bind: 'specs.model', placeholder: 'e.g. 340 Sundancer', required: true, attrs: 'maxlength="80"' })}
+                    ${field({ label: 'Type', bind: 'specs.type', options: [['power', 'Power'], ['sail', 'Sail']], required: true, rerender: true })}
                     ${field({ label: 'Length (ft)', bind: 'specs.length', type: 'number', placeholder: '38', required: true, attrs: 'min="8" max="400" inputmode="numeric"' })}
-                    ${field({ label: 'Category', bind: 'specs.category', options: O.categories, required: true })}
+                    ${field({ label: 'Category', bind: 'specs.category', options: categories(), required: true, hint: s.specs.type ? '' : 'Choose the type first.' })}
                 </div>
                 ${h3('Engine', 'mt-10')}
                 <div class="mt-4 grid gap-5 sm:grid-cols-2">
@@ -503,6 +516,9 @@ export default function listBoat() {
                     ${field({ label: 'Passenger capacity', bind: 'specs.passengers', type: 'number', required: true, hint: 'Maximum guests allowed by the USCG capacity plate (excluding crew).', attrs: 'min="1" max="150"', span: 'sm:col-span-2' })}
                 </div>`,
         },
+
+        /* Until 6.3 builds availability → submit, the boat details end here. */
+        { id: 'detailsSaved', section: 1, layout: 'full', body: () => detailsSavedHTML() },
 
         /* ---------------- Availability ---------------- */
         {
@@ -701,7 +717,7 @@ export default function listBoat() {
         { id: 'done', section: 5, layout: 'full', body: () => doneHTML() },
     ];
 
-    const active = () => STEPS.filter((st) => !st.when || st.when());
+    const active = () => STEPS.filter((st) => (!st.when || st.when()) && (data.steps.includes(st.id) || (st.id === 'detailsSaved' && !data.steps.includes('availability'))));
     const cur = () => active().find((st) => st.id === s.step) || active()[0];
 
     /* ------------------------------------------------------------------ */
@@ -770,7 +786,7 @@ export default function listBoat() {
                 card('Cancellation policy', c ? html`<p class="font-bold text-navy-950">${c.name}</p><ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-navy-600">${c.points.map((x) => html`<li>${x}</li>`)}</ul>` : dash, 'cancellation'),
                 card('Preferences', html`<p class="mb-3 text-sm text-navy-500">What is allowed on your boat?</p>${chips(s.rules)}`, 'rules'),
                 card('Features', html`<div class="mb-2">${eyebrowLabel('Features')}</div>${chips(s.features)}<div class="mb-2 mt-5">${eyebrowLabel('Extras')}</div>${chips(s.extras)}<div class="mb-2 mt-5">${eyebrowLabel('Navigation')}</div>${chips(s.navigation)}`, 'features'),
-                card('Photos', s.photos.length ? html`<div class="grid grid-cols-3 gap-3 sm:grid-cols-4">${s.photos.map((src, i) => html`<div class="relative aspect-[4/3] overflow-hidden rounded-xl bg-navy-50"><img src="${safeImageSrc(src)}" alt="" class="h-full w-full object-cover">${i === 0 ? html`<span class="absolute left-1.5 top-1.5">${badge('Cover')}</span>` : ''}</div>`)}</div>` : trusted('<p class="text-sm text-navy-300">No photos added yet</p>'), 'photos'),
+                card('Photos', s.photos.length ? html`<div class="grid grid-cols-3 gap-3 sm:grid-cols-4">${s.photos.map((photo, i) => html`<div class="relative aspect-[4/3] overflow-hidden rounded-xl bg-navy-50"><img src="${safeImageSrc(photo.url)}" alt="" class="h-full w-full object-cover">${i === 0 ? html`<span class="absolute left-1.5 top-1.5">${badge('Cover')}</span>` : ''}</div>`)}</div>` : trusted('<p class="text-sm text-navy-300">No photos added yet</p>'), 'photos'),
             ])}
             ${block('Availability', [
                 card('Start times', html`<p class="text-sm font-semibold leading-relaxed text-navy-950">${Array.isArray(av) ? (av.length ? av.map((line, i) => html`${i ? trusted('<br>') : ''}${line}`) : '—') : av}</p>`, 'availability'),
@@ -829,6 +845,23 @@ export default function listBoat() {
         </div>`;
     }
 
+    function detailsSavedHTML() {
+        return html`
+        <section class="relative isolate grid min-h-[calc(100svh-4rem)] place-items-center overflow-hidden bg-navy-950 px-4 py-16 text-white">
+            <img src="${safeUrl(data.images.hero)}" alt="" class="absolute inset-0 -z-20 h-full w-full object-cover opacity-25">
+            <div class="absolute inset-0 -z-10 bg-gradient-to-b from-navy-950/70 to-navy-950"></div>
+            <div class="w-full max-w-2xl text-center">
+                <span class="mx-auto grid h-20 w-20 place-items-center rounded-full bg-brass-400 text-navy-950 shadow-glow"><i data-lucide="check" class="h-10 w-10"></i></span>
+                <h1 class="mt-6 font-display text-4xl md:text-6xl">Your boat details are saved</h1>
+                <p class="mx-auto mt-4 max-w-lg text-white/70">The next part of your listing — availability, your captain and insurance, then review and submit — opens in our next update. Your draft is safe: you'll continue right where you left off.</p>
+                <div class="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
+                    <a href="${safeUrl(data.urls.boats)}" class="inline-flex items-center justify-center gap-2 rounded-full bg-brass-400 px-8 py-4 text-sm font-bold text-navy-950 shadow-glow transition hover:-translate-y-0.5 hover:bg-brass-300">Go to my boats <i data-lucide="arrow-right" class="h-4 w-4"></i></a>
+                    <button type="button" data-edit-details class="inline-flex items-center gap-2 rounded-full border border-white/25 px-8 py-4 text-sm font-bold hover:bg-white hover:text-navy-950">Review my boat details</button>
+                </div>
+            </div>
+        </section>`;
+    }
+
     function doneHTML() {
         const name = s.owner.first_name ? `, ${s.owner.first_name}` : '';
         const isEdit = s.original_status === 'approved';
@@ -843,7 +876,7 @@ export default function listBoat() {
                     ? 'Text and photo changes go live right away. Changes to price, specs, location or insurance go live after our team re-approves them.'
                     : html`Our fleet team reviews new listings within 2 business days. We'll email <strong class="text-white">${s.owner.email}</strong> once it's approved — or if we need anything else.`}</p>
                 <div class="mx-auto mt-8 flex max-w-md items-center gap-4 rounded-2xl bg-white p-3 pr-5 text-left text-navy-950 shadow-2xl">
-                    ${s.photos[0] ? html`<img src="${safeImageSrc(s.photos[0])}" alt="" class="h-16 w-20 shrink-0 rounded-xl object-cover">` : trusted('<span class="grid h-16 w-20 shrink-0 place-items-center rounded-xl bg-navy-50 text-navy-300"><i data-lucide="sailboat" class="h-6 w-6"></i></span>')}
+                    ${s.photos[0] ? html`<img src="${safeImageSrc(s.photos[0].url)}" alt="" class="h-16 w-20 shrink-0 rounded-xl object-cover">` : trusted('<span class="grid h-16 w-20 shrink-0 place-items-center rounded-xl bg-navy-50 text-navy-300"><i data-lucide="sailboat" class="h-6 w-6"></i></span>')}
                     <div class="min-w-0 flex-1"><p class="truncate font-bold">${listingTitle(s)}</p><p class="text-xs text-navy-500">${s.location.city}${s.location.state ? `, ${s.location.state}` : ''}</p></div>
                     <span class="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800">Pending review</span>
                 </div>
@@ -925,12 +958,14 @@ export default function listBoat() {
         for (const h of Object.keys(s.pricing.fixed)) {
             if (!durations.includes(Number(h))) delete s.pricing.fixed[h];
         }
+        if (s.specs.category && !categories().includes(s.specs.category)) s.specs.category = '';
         if (!active().some((x) => x.id === s.step)) s.step = active()[0].id;
     }
 
     function updateEarnings() {
         const L = len();
-        $('earnings').textContent = L > 0 ? formatCents(Math.round(L * 86.4) * 100, WHOLE) : '—';
+        const cents = L > 0 ? estimateMonthlyCents(L, s.specs.year, O.estimate, data.commissionBp) : null;
+        $('earnings').textContent = cents ? formatCents(cents, WHOLE) : '—';
     }
 
     function paintBar() {
@@ -940,7 +975,7 @@ export default function listBoat() {
     function updateBar() {
         const st = cur();
         const bar = $('wizard-bar');
-        if (st.id === 'done') {
+        if (st.id === 'done' || st.id === 'detailsSaved') {
             bar.replaceChildren();
             return;
         }
@@ -956,9 +991,10 @@ export default function listBoat() {
         normalize();
         const st = cur();
         setHtml(root, st.layout === 'full' ? st.body() : splitHTML(st));
-        main.classList.toggle('pb-20', st.id !== 'done');
-        $('wizard-bar').classList.toggle('hidden', st.id === 'done');
-        $('save-exit').textContent = st.id === 'done' ? 'Exit' : 'Save and exit';
+        const fullScreen = st.id === 'done' || st.id === 'detailsSaved';
+        main.classList.toggle('pb-20', !fullScreen);
+        $('wizard-bar').classList.toggle('hidden', fullScreen);
+        $('save-exit').textContent = fullScreen ? 'Exit' : 'Save and exit';
         updateBar();
         updateEarnings();
         if (lastStep !== st.id) {
@@ -1012,43 +1048,192 @@ export default function listBoat() {
     /* ------------------------------------------------------------------ */
     /* Persistence & navigation                                            */
     /* ------------------------------------------------------------------ */
-    let warned = false;
-    function persist() {
-        if (s.step === 'intro' && !listingStore.get(s.id)) return; // don't save untouched drafts
-        if (!listingStore.save(s) && !warned) {
-            warned = true;
-            toast('Browser storage is full — your photos are too large to save in this demo. Everything else is saved.', 'error');
-            listingStore.save({ ...s, photos: s.photos.filter((p) => !String(p).startsWith('data:')) });
+    /** Mark the fields the server refused (422) and say why; anything else is a toast. */
+    function showErrors(error, st) {
+        if (!(error instanceof HttpError)) {
+            toast('Something went wrong. Please try again.', 'error');
+            return;
         }
+        if (error.status === 404 || error.status === 401) {
+            toast(error.message, 'error');
+            return;
+        }
+        const entries = Object.entries(error.errors ?? {});
+        for (const [key, messages] of entries) {
+            const input = st.errors !== undefined ? root.querySelector(`[data-bind="${CSS.escape(`${st.errors}${key}`)}"]`) : null;
+            const label = input?.closest('label');
+            if (!label) continue;
+            input.classList.add('border-red-400');
+            input.setAttribute('aria-invalid', 'true');
+            let note = label.querySelector('[data-error-for]');
+            if (!note) {
+                note = document.createElement('span');
+                note.className = 'mt-1.5 block text-xs font-semibold text-red-600';
+                note.dataset.errorFor = input.dataset.bind;
+                label.appendChild(note);
+            }
+            note.textContent = messages[0];
+        }
+        toast(entries[0]?.[1]?.[0] ?? error.message, 'error');
     }
-    let saveTimer;
-    const persistSoon = () => {
-        clearTimeout(saveTimer);
-        saveTimer = setTimeout(persist, 400);
+
+    /*
+     * Saving (6.2, reworked 2026-11-29 after the user's QA). "Continue" moves on at once — this page has already
+     * checked the step — and the step goes to the server in the background: one request at a time, in order, and only
+     * when something changed (or the owner got further than the server knows). The server checks every value again
+     * (a FormRequest per step). If it refuses a step (422) the owner is taken back to it with the reasons; a lost
+     * connection is retried, then reported. The draft stays on the server, so it survives a closed tab or another
+     * device; the end of a section, "Save and exit" and leaving the page wait until everything is saved.
+     */
+    const savedAs = new Map(); // step id → the payload the server last accepted
+    const queuedAs = new Map(); // step id → the payload waiting in the queue (not sent twice)
+    let reachedIndex = Math.max(0, data.steps.indexOf(data.listing.step)); // the furthest step the server has
+    for (const st of STEPS) {
+        const index = data.steps.indexOf(st.id);
+        if (st.save && index > -1 && index < reachedIndex) savedAs.set(st.id, JSON.stringify(st.save()[1])); // saved when passed
+    }
+    const visited = new Set();
+    let queue = Promise.resolve();
+    let pending = 0;
+    let generation = 0; // goes up when a save fails: the saves queued behind it wait for the owner instead
+    let busy = false;
+    let leaving = false;
+    let lastMove = 0;
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    /** What a step has for the server now ({ key, body, sig }), or null when the server already has it. */
+    function changes(st, nextId) {
+        const index = nextId ? data.steps.indexOf(nextId) : -1;
+        const step = index > reachedIndex ? nextId : undefined;
+        if (st.save) {
+            const [key, payload] = st.save();
+            const sig = JSON.stringify(payload);
+            const known = queuedAs.has(st.id) ? queuedAs.get(st.id) : savedAs.get(st.id);
+            if (sig !== known) return { key, body: { ...payload, step }, sig };
+        }
+        return step ? { key: 'progress', body: { step } } : null;
+    }
+
+    /** The server refused a step, or it couldn't be reached: say so (and go back to the step on a 422). */
+    function refused(st, error) {
+        if (error instanceof HttpError && error.status === 422 && cur().id !== st.id) {
+            returnToReview = false;
+            go(st.id);
+        }
+        showErrors(error, st);
+    }
+
+    /** Queue the step for the server; returns at once. */
+    function saveStep(st, nextId) {
+        const change = changes(st, nextId);
+        if (!change) return;
+        const gen = generation;
+        const forget = () => {
+            if (change.sig !== undefined && queuedAs.get(st.id) === change.sig) queuedAs.delete(st.id);
+        };
+        if (change.sig !== undefined) queuedAs.set(st.id, change.sig);
+        pending++;
+        queue = queue
+            .then(async () => {
+                if (gen !== generation) return forget(); // stays unsaved: sent again when the owner continues
+                for (let attempt = 1; ; attempt++) {
+                    try {
+                        await http.patch(data.urls[change.key], change.body);
+                        if (change.sig !== undefined) savedAs.set(st.id, change.sig);
+                        forget();
+                        if (change.body.step) reachedIndex = Math.max(reachedIndex, data.steps.indexOf(change.body.step));
+                        return;
+                    } catch (error) {
+                        const temporary = !(error instanceof HttpError) || error.status === 0 || error.status === 429 || error.status >= 500;
+                        if (temporary && attempt < 3) {
+                            await sleep(1500 * attempt);
+                            continue;
+                        }
+                        generation++;
+                        forget();
+                        refused(st, error);
+                        return;
+                    }
+                }
+            })
+            .finally(() => {
+                pending--;
+            });
+    }
+
+    /** Send every step the owner has been on that the server doesn't have yet, and wait. @returns {Promise<boolean>} all saved */
+    async function flush() {
+        const before = generation;
+        for (const st of active()) {
+            if (visited.has(st.id) && st.save && (!st.valid || st.valid())) saveStep(st, null);
+        }
+        await queue;
+        return generation === before;
+    }
+
+    const setBusy = (on) => {
+        busy = on;
+        const button = document.querySelector('[data-next]');
+        if (button) {
+            button.disabled = on || !(cur().valid ? cur().valid() : true);
+            button.textContent = on ? 'Saving…' : cur().id === 'review' ? 'Submit' : 'Continue';
+        }
+        $('save-exit').disabled = on;
     };
+
+    /** Off to My boats once everything is saved. */
+    async function leave(message) {
+        if (uploading) {
+            toast('Please wait until your photos have finished uploading.', 'error');
+            return;
+        }
+        setBusy(true);
+        const saved = await flush();
+        setBusy(false);
+        if (!saved) return;
+        leaving = true;
+        if (message) toast(message);
+        setTimeout(() => {
+            window.location.href = safeUrl(data.urls.boats);
+        }, message ? 400 : 0);
+    }
 
     function go(id) {
         s.step = id;
+        visited.add(id);
+        lastMove = Date.now();
         if (id === 'review') returnToReview = false;
-        persist();
         render();
     }
-    function next() {
+    async function next() {
         const st = cur();
-        if (st.valid && !st.valid()) return;
+        if (busy || (st.valid && !st.valid())) return;
+        if (Date.now() - lastMove < 250) return; // a double tap (no click count on touch) doesn't skip the next step
         if (st.id === 'review') return submit();
         const act = active();
-        go(returnToReview ? 'review' : act[act.indexOf(st) + 1].id);
+        const target = returnToReview ? 'review' : act[act.indexOf(st) + 1]?.id;
+        saveStep(st, target);
+        if (!target || target === 'detailsSaved' || target === 'review') {
+            // The end of what's on the server so far, or the review: show it once it's all saved.
+            setBusy(true);
+            const saved = await flush();
+            setBusy(false);
+            if (!saved) return;
+        }
+        if (target) go(target);
     }
     function back() {
+        const st = cur();
+        if (busy) return;
+        if (st.save && (!st.valid || st.valid())) saveStep(st, null); // keep what was typed (sent only if it changed)
         if (returnToReview) {
             go('review');
             return;
         }
         const act = active();
-        const i = act.indexOf(cur());
+        const i = act.indexOf(st);
         if (i <= 0) {
-            window.location.href = safeUrl(data.urls.home);
+            leave();
             return;
         }
         go(act[i - 1].id);
@@ -1059,53 +1244,63 @@ export default function listBoat() {
         go('done');
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Photos (Phase 1: resized in the browser; Phase 3: uploaded to the server) */
-    /* ------------------------------------------------------------------ */
-    function shrink(file) {
-        return new Promise((resolve, reject) => {
-            const url = URL.createObjectURL(file);
-            const img = new Image();
-            img.onload = () => {
-                const k = Math.min(1, 1000 / img.width);
-                const canvas = document.createElement('canvas');
-                canvas.width = Math.round(img.width * k);
-                canvas.height = Math.round(img.height * k);
-                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-                URL.revokeObjectURL(url);
-                resolve(canvas.toDataURL('image/jpeg', 0.72));
-            };
-            img.onerror = () => {
-                URL.revokeObjectURL(url);
-                reject(new Error('unreadable'));
-            };
-            img.src = url;
-        });
+    /** Enable / disable Continue in place. Rebuilding the bar here would swallow a click: a text field's "change"
+     *  fires as the owner presses Continue, between the button's mousedown and mouseup. */
+    function refreshNext() {
+        const button = document.querySelector('[data-next]');
+        if (button && !busy) button.disabled = !(cur().valid ? cur().valid() : true);
     }
+
+    window.addEventListener('beforeunload', (event) => {
+        if ((pending > 0 || uploading) && !leaving) event.preventDefault(); // "Changes you made may not be saved"
+    });
+
+    /* ------------------------------------------------------------------ */
+    /* Photos (uploaded to the server: MediaService re-encodes them)        */
+    /* ------------------------------------------------------------------ */
+    const photoUrl = (id) => `${data.urls.photos}/${encodeURIComponent(id)}`;
     async function addFiles(files) {
         const images = [...files].filter((f) => IMAGE_TYPES.includes(f.type));
         if (!images.length) {
             toast('Please choose image files (JPG, PNG, GIF or WEBP)', 'error');
             return;
         }
-        for (const f of images) {
-            if (s.photos.length >= MAX_PHOTOS) {
-                toast(`You can add up to ${MAX_PHOTOS} photos`, 'error');
-                break;
-            }
+        const room = MAX_PHOTOS - s.photos.length;
+        const ok = images.filter((f) => {
             if (f.size > R.max_photo_mb * 1024 * 1024) {
                 toast(`${f.name} is larger than ${R.max_photo_mb} MB`, 'error');
-                continue;
+                return false;
             }
-            try {
-                s.photos.push(await shrink(f));
-            } catch {
-                toast(`Couldn't read ${f.name}`, 'error');
-            }
-        }
-        s.photos_skipped = false;
-        persist();
+            return true;
+        }).slice(0, Math.max(0, room));
+        if (images.length > room) toast(`You can add up to ${MAX_PHOTOS} photos`, 'error');
+        if (!ok.length || uploading) return;
+        uploading = true;
         render();
+        try {
+            for (let i = 0; i < ok.length; i += 10) {
+                const form = new FormData();
+                for (const file of ok.slice(i, i + 10)) form.append('photos[]', file);
+                const { data: listing } = await http.post(data.urls.photos, form, { timeout: 120000 });
+                s.photos = listing.photos;
+            }
+            toast(ok.length === 1 ? 'Photo added' : `${ok.length} photos added`);
+        } catch (error) {
+            showErrors(error, cur());
+        } finally {
+            uploading = false;
+            render();
+        }
+    }
+
+    async function photoAction(request) {
+        try {
+            const { data: listing } = await request;
+            s.photos = listing.photos;
+            render();
+        } catch (error) {
+            showErrors(error, cur());
+        }
     }
 
     /* ------------------------------------------------------------------ */
@@ -1115,20 +1310,22 @@ export default function listBoat() {
         const t = e.target instanceof Element ? e.target : null;
         if (!t) return;
         let b;
-        if (t.closest('[data-next]')) return next();
+        if (t.closest('[data-next]')) return e.detail > 1 ? undefined : next(); // the 2nd click of a double click doesn't skip a step
         if (t.closest('[data-back]')) return back();
         if ((b = t.closest('[data-edit]'))) {
             returnToReview = true;
             s.step = b.dataset.edit;
-            persist();
             render();
+            return;
+        }
+        if (t.closest('[data-edit-details]')) {
+            go('insuranceType');
             return;
         }
         if ((b = t.closest('[data-radio]'))) {
             const path = b.dataset.radio;
             setP(path, path === 'pricing.weekend_markup_bp' ? Number(b.dataset.value) : b.dataset.value);
             refocus = `[data-radio="${CSS.escape(path)}"][data-value="${CSS.escape(b.dataset.value)}"]`;
-            persistSoon();
             render();
             return;
         }
@@ -1138,7 +1335,6 @@ export default function listBoat() {
             const arr = getP(path);
             setP(path, arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
             refocus = `[data-check="${CSS.escape(path)}"][data-value="${CSS.escape(b.dataset.value)}"]`;
-            persistSoon();
             render();
             return;
         }
@@ -1146,7 +1342,6 @@ export default function listBoat() {
             const k = b.dataset.op;
             if (k in s.operators) s.operators[k] = !s.operators[k];
             refocus = `[data-op="${CSS.escape(k)}"]`;
-            persistSoon();
             render();
             return;
         }
@@ -1154,7 +1349,6 @@ export default function listBoat() {
             const d = s.availability.days[b.dataset.dayToggle];
             if (d) d.on = !d.on;
             refocus = `[data-day-toggle="${CSS.escape(b.dataset.dayToggle)}"]`;
-            persistSoon();
             render();
             return;
         }
@@ -1163,40 +1357,24 @@ export default function listBoat() {
             return;
         }
         if ((b = t.closest('[data-remove-photo]'))) {
-            s.photos.splice(Number(b.dataset.removePhoto), 1);
-            persist();
-            render();
+            photoAction(http.delete(photoUrl(b.dataset.removePhoto)));
             return;
         }
         if ((b = t.closest('[data-cover-photo]'))) {
-            const i = Number(b.dataset.coverPhoto);
-            s.photos.unshift(s.photos.splice(i, 1)[0]);
-            persist();
-            render();
-            return;
-        }
-        if (t.closest('[data-sample-photos]')) {
-            for (const p of data.samplePhotos) if (!s.photos.includes(p)) s.photos.push(p);
-            persist();
-            render();
+            photoAction(http.patch(photoUrl(b.dataset.coverPhoto), {}));
             return;
         }
         if (t.closest('[data-skip-photos]')) {
             s.photos_skipped = true;
             const act = active();
-            go(returnToReview ? 'review' : act[act.indexOf(cur()) + 1].id);
+            const target = returnToReview ? 'review' : act[act.indexOf(cur()) + 1].id;
+            saveStep(cur(), target);
+            go(target);
             return;
         }
-        if (t.closest('#save-exit')) {
-            if (s.step === 'intro' && !listingStore.get(s.id)) {
-                window.location.href = safeUrl(data.urls.boats);
-                return;
-            }
-            persist();
-            toast(s.step === 'done' ? 'Saved' : 'Draft saved');
-            setTimeout(() => {
-                window.location.href = safeUrl(data.urls.boats);
-            }, 500);
+        if (t.closest('#save-exit') && !busy) {
+            const fullScreen = cur().id === 'done' || cur().id === 'detailsSaved';
+            leave(fullScreen ? null : 'Draft saved');
         }
     });
 
@@ -1209,14 +1387,16 @@ export default function listBoat() {
             const counter = root.querySelector('[data-count-for="title"]');
             if (counter) counter.textContent = String(R.title_max - el.value.length);
         }
-        if (bind === 'specs.length') updateEarnings();
+        if (bind === 'specs.length' || bind === 'specs.year') updateEarnings();
         if (bind.startsWith('pricing.')) updatePricing();
-        persistSoon();
+        el.classList.remove('border-red-400');
+        el.removeAttribute('aria-invalid');
+        el.closest('label')?.querySelector('[data-error-for]')?.remove();
         if (e.type === 'change' && el.hasAttribute('data-rerender')) {
             refocus = `[data-bind="${CSS.escape(bind)}"]`;
             render();
         } else {
-            updateBar();
+            refreshNext();
         }
     };
     document.addEventListener('input', onField);
@@ -1233,7 +1413,6 @@ export default function listBoat() {
                     toast('Please choose a PDF, JPG or PNG up to 10 MB', 'error');
                 } else {
                     s.commercial.coi = f.name.slice(0, 120);
-                    persist();
                     render();
                 }
             }
@@ -1269,5 +1448,6 @@ export default function listBoat() {
     });
 
     render();
-    if (restored) toast('Welcome back — we restored your saved draft.');
+    visited.add(cur().id);
+    if (restored) toast('Welcome back — continue where you left off.');
 }

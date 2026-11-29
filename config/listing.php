@@ -21,9 +21,17 @@ return [
         'Review and submit',
     ],
 
-    'location_types' => ['Marina slip', 'Marina dry storage', 'Marina rack storage', 'Marina mooring', 'Residence trailer', 'Residence slip', 'Residence mooring', 'Other'],
+    // Where the boat is kept (6.2, like Boatsetter). `location_fields`: the marina fields each type shows.
+    'location_types' => ['Marina slip', 'Marina mooring', 'Marina dry storage', 'Marina rack storage', 'Residence trailer', 'Residence slip', 'Residence mooring', 'Storage facility', 'Storage trailer'],
 
-    'countries' => ['United States', 'Canada'],
+    'location_fields' => [
+        'Marina slip' => ['marina', 'slip', 'dock'],
+        'Marina mooring' => ['marina', 'slip'],
+        'Marina dry storage' => ['marina'],
+        'Marina rack storage' => ['marina'],
+    ],
+
+    'countries' => ['United States'], // Chicago only (decision 6)
 
     'states' => ['AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DC', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY'],
 
@@ -50,11 +58,18 @@ return [
 
     'navigation' => ['GPS', 'Chartplotter', 'Depth finder', 'VHF radio', 'Radar', 'Autopilot', 'Bow thruster', 'Compass'],
 
-    'makes' => ['Azimut', 'Bayliner', 'Beneteau', 'Boston Whaler', 'Carver', 'Catalina', 'Chaparral', 'Cobalt', 'Cruisers Yachts', 'Formula', 'Grady-White', 'Hatteras', 'Jeanneau', 'Lagoon', 'Leopard', 'Malibu', 'MasterCraft', 'Meridian', 'Prestige', 'Princess', 'Regal', 'Sea Ray', 'Sunseeker', 'Tiara', 'Viking', 'Other'],
+    // A large list we keep (config/boat_makes.php) + "Other" with a typed make (6.1, decision 6).
+    'makes' => [...require __DIR__.'/boat_makes.php', 'Other'],
 
     'types' => ['Power', 'Sail'],
 
-    'categories' => ['Airboat', 'Aluminum fishing', 'Angler', 'Bass boat', 'Bow rider', 'Catamaran', 'Center console', 'Classic', 'Cruiser', 'Cuddy cabin', 'Daysailer', 'Deck boat', 'Dual console', 'Electric boat', 'Express cruiser', 'Flats boat', 'Flybridge', 'Houseboat', 'Jet boat', 'Mega yacht', 'Motor yacht', 'Pontoon', 'Power catamaran', 'Sailboat', 'Ski & wakeboard', 'Sport fishing', 'Trawler', 'Walkaround', 'Other'],
+    // Categories by type (6.2, like Boatsetter). `categories` = both lists (the admin form, which also keeps older names).
+    'categories_by_type' => [
+        'Power' => ['Airboat', 'Aluminum fishing', 'Angler', 'Bass boat', 'Bow rider', 'Catamaran', 'Center console', 'Classic', 'Commercial', 'Convertible', 'Cruiser', 'Cuddy cabin', 'Deck boat', 'Dive boat', 'Downeast', 'Dual console', 'Duck boat', 'Electric', 'Express cruiser', 'Fish and ski', 'Flats boat', 'Flybridge', 'Houseboat', 'Inflatable outboard', 'Jet boat', 'Mega yacht', 'Motor yacht', 'Offshore sport fishing', 'Performance', 'Performance fishing', 'Pilothouse', 'Pontoon', 'Rigid inflatable', 'Runabout', 'Saltwater fishing', 'Ski and wakeboard', 'Skiff', 'Trawler', 'Walkaround', 'Weekender', 'Other'],
+        'Sail' => ['Catamaran', 'Classic', 'Cruiser', 'Cruiser racer', 'Cutter', 'Daysailer & weekender', 'Ketch', 'Motorsailer', 'Racer', 'Sloop', 'Schooner', 'Trimaran', 'Yawl', 'Other'],
+    ],
+
+    'categories' => ['Airboat', 'Aluminum fishing', 'Angler', 'Bass boat', 'Bow rider', 'Catamaran', 'Center console', 'Classic', 'Commercial', 'Convertible', 'Cruiser', 'Cruiser racer', 'Cuddy cabin', 'Cutter', 'Daysailer', 'Daysailer & weekender', 'Deck boat', 'Dive boat', 'Downeast', 'Dual console', 'Duck boat', 'Electric', 'Electric boat', 'Express cruiser', 'Fish and ski', 'Flats boat', 'Flybridge', 'Houseboat', 'Inflatable outboard', 'Jet boat', 'Ketch', 'Mega yacht', 'Motor yacht', 'Motorsailer', 'Offshore sport fishing', 'Performance', 'Performance fishing', 'Pilothouse', 'Pontoon', 'Power catamaran', 'Racer', 'Rigid inflatable', 'Runabout', 'Sailboat', 'Saltwater fishing', 'Schooner', 'Ski & wakeboard', 'Ski and wakeboard', 'Skiff', 'Sloop', 'Sport fishing', 'Trawler', 'Trimaran', 'Walkaround', 'Weekender', 'Yawl', 'Other'],
 
     'engine_types' => ['Inboard', 'Outboard', 'Inboard/Outboard (sterndrive)', 'Jet drive', 'Pod drive', 'V-drive', 'Electric'],
 
@@ -86,6 +101,24 @@ return [
         'default_weekend_markup_bp' => 1500,
     ],
 
-    'sample_photos' => ['images/yacht-golden-hour.jpg', 'images/cockpit.jpg', 'images/deck-lounge.jpg', 'images/interior-salon.jpg'],
+    // The rule-based earnings estimate (6.1, decision 6 — no market data). Guests' typical hourly price by boat length
+    // (up to `max_ft`), the hours a listed Chicago boat is typically booked per month in season, and the owner's share
+    // after the commission (Settings). Shown as a rough guide on the start page and in the wizard header.
+    'estimate' => [
+        'hourly_by_length' => [
+            ['max_ft' => 24, 'hourly_cents' => 15000],
+            ['max_ft' => 32, 'hourly_cents' => 22500],
+            ['max_ft' => 40, 'hourly_cents' => 32500],
+            ['max_ft' => 50, 'hourly_cents' => 45000],
+            ['max_ft' => 65, 'hourly_cents' => 65000],
+            ['max_ft' => 400, 'hourly_cents' => 100000],
+        ],
+        'booked_hours_per_month' => 24,
+        'newer_boat_years' => 10, // built within this many years: +10%
+        'newer_boat_bonus_bp' => 1000,
+    ],
+
+    // How many listings an owner may have unfinished (drafts) at once (6.1).
+    'max_drafts' => 5,
 
 ];

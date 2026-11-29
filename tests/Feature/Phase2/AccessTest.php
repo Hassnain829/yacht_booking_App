@@ -25,7 +25,7 @@ class AccessTest extends TestCase
         'profile' => '/account',
         'owner' => '/owner',
         'owner money' => '/owner/payouts',
-        'list boat' => '/list-your-boat?new=1',
+        'list boat' => '/list-your-boat', // the start page is public since 6.1 (Get started needs a verified customer / owner)
         'admin' => '/admin',
         'admin finance' => '/admin/payouts',
     ];
@@ -52,12 +52,12 @@ class AccessTest extends TestCase
     {
         $expected = [
             //                  account profile owner  money  list   admin  finance
-            'guest' => ['login', 'login', 'login', 'login', 'login', 'login', 'login'],
+            'guest' => ['login', 'login', 'login', 'login', 200, 'login', 'login'],
             'customer' => [200, 200, 403, 403, 200, 403, 403],
             'owner' => [200, 200, 200, 200, 200, 403, 403],
-            'admin' => [200, 200, 403, 403, 403, 200, 200],
-            'admin without 2FA' => [200, 200, 403, 403, 403, 200, 200], // 2FA is the admin's choice (user decision 2026-11-22)
-            'unverified owner' => [200, 200, 'verify', 'verify', 'verify', 'verify', 'verify'], // verification is checked before the role
+            'admin' => [200, 200, 403, 403, 200, 200, 200],
+            'admin without 2FA' => [200, 200, 403, 403, 200, 200, 200], // 2FA is the admin's choice (user decision 2026-11-22)
+            'unverified owner' => [200, 200, 'verify', 'verify', 200, 'verify', 'verify'], // verification is checked before the role
         ];
         $cases = [];
         foreach ($expected as $who => $results) {

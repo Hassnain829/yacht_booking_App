@@ -231,7 +231,8 @@ class PublicCatalog
             ->all();
 
         return [
-            'harbors' => Harbor::query()->active()->orderBy('name')->get()->map(fn (Harbor $harbor) => $this->harbor($harbor))->values()->all(),
+            // Harbors with a boat on the site (6.1: the full Chicago list is there for owners, not every one has boats).
+            'harbors' => Harbor::query()->active()->whereIn('id', $boats->pluck('harbor_id')->filter()->unique()->values())->orderBy('name')->get()->map(fn (Harbor $harbor) => $this->harbor($harbor))->values()->all(),
             'experiences' => $experiences,
             'addons' => Addon::query()->active()->get()->map(fn (Addon $addon) => [
                 'slug' => $addon->slug,

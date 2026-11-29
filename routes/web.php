@@ -99,8 +99,27 @@ Route::middleware(['auth', 'active'])->group(function () {
 Route::post('/stripe/webhook', StripeWebhookController::class)->middleware('throttle:webhooks')->name('stripe.webhook');
 
 // Owner screens — signed-in, active, verified (PLAN §4.5). Page content is still demo data until Phase 6/7.
-Route::get('/list-your-boat', [ListingController::class, 'create'])
-    ->middleware(['auth', 'active', 'verified', 'can:list-boats'])->name('list-your-boat');
+// List your boat (6.1 / 6.2, like Boatsetter): the start page is public (guests log in or sign up there); "Get started"
+// makes the user an owner and creates the draft; the wizard saves each step to the owner's own draft (else 404).
+Route::get('/list-your-boat', [ListingController::class, 'start'])->name('list-your-boat');
+Route::middleware(['auth', 'active', 'verified', 'can:list-boats'])->prefix('list-your-boat')->name('listing.')->group(function () {
+    Route::post('/', [ListingController::class, 'store'])->middleware(['throttle:listing', 'idempotent'])->name('store');
+    Route::controller(ListingController::class)->prefix('{boat}')->where(['boat' => '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}'])->group(function () {
+        Route::get('/', 'edit')->name('edit');
+        Route::delete('/', 'destroy')->middleware('throttle:listing')->name('destroy');
+        Route::patch('/progress', 'progress')->middleware('throttle:listing')->name('progress');
+        Route::patch('/insurance-type', 'insuranceType')->middleware('throttle:listing')->name('insurance-type');
+        Route::patch('/location', 'location')->middleware('throttle:listing')->name('location');
+        Route::patch('/title', 'title')->middleware('throttle:listing')->name('title');
+        Route::patch('/cancellation', 'cancellation')->middleware('throttle:listing')->name('cancellation');
+        Route::patch('/rules', 'rules')->middleware('throttle:listing')->name('rules');
+        Route::patch('/features', 'features')->middleware('throttle:listing')->name('features');
+        Route::patch('/specs', 'specs')->middleware('throttle:listing')->name('specs');
+        Route::post('/photos', 'storePhotos')->middleware('throttle:uploads')->name('photos.store');
+        Route::patch('/photos/{photo}', 'coverPhoto')->whereUuid('photo')->middleware('throttle:listing')->name('photos.cover');
+        Route::delete('/photos/{photo}', 'removePhoto')->whereUuid('photo')->middleware('throttle:listing')->name('photos.destroy');
+    });
+});
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'active', 'verified', 'can:access-owner-area'])->group(function () {
     Route::get('/', OwnerDashboardController::class)->name('dashboard');
     Route::get('/boats', [OwnerBoatController::class, 'index'])->name('boats.index');

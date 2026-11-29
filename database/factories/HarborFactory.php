@@ -21,6 +21,7 @@ class HarborFactory extends Factory
             'area' => 'Chicago lakefront',
             'map_query' => $name.' Chicago',
             'is_active' => true,
+            'owners_can_list' => true,
         ];
     }
 }

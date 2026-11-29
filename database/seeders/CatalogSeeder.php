@@ -37,6 +37,7 @@ class CatalogSeeder extends Seeder
         $this->amenities();
         $this->settings();
         $this->harbors();
+        $this->call(ChicagoHarborsSeeder::class);
         $this->experiences();
         $this->addons();
         $this->promoCodes();
@@ -135,6 +136,7 @@ class CatalogSeeder extends Seeder
                 'map_query' => $harbor['map_query'],
                 'image_path' => $this->media()->storeImage($this->designImage($harbor['image']), 'harbors', variants: false)->path,
                 'is_active' => true,
+                'owners_can_list' => $harbor['slug'] !== 'navypier', // a boarding point, not a harbor owners keep boats in
                 'sort' => $sort,
             ]);
         }

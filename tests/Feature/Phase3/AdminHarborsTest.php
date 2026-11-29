@@ -42,6 +42,7 @@ class AdminHarborsTest extends TestCase
             'lat' => '41.963400',
             'lng' => '-87.636900',
             'is_active' => '1',
+            'owners_can_list' => '1',
             'sort' => '5',
         ], $overrides);
     }

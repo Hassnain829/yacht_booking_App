@@ -1,6 +1,7 @@
 {{--
-    List Your Boat wizard (mockup list-your-boat.html). Rendered by resources/js/pages/list-boat.js.
-    Phase 3: auth required; each step PATCHes the draft (ListingController), photos go through MediaService.
+    List Your Boat wizard (mockup list-your-boat.html), on the owner's own draft (PLAN 6.2). Rendered by
+    resources/js/pages/list-boat.js from `$wizard` (the listing from the database, the options, the step URLs); each
+    step is saved with its own JSON PATCH (ListingController), photos go through MediaService.
 --}}
 @extends('layouts.focus', [
     'title' => 'List Your Boat',

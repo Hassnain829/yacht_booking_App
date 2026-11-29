@@ -53,7 +53,7 @@ class HarborController extends Controller
     {
         Gate::authorize('create', Harbor::class);
 
-        return view('admin.harbors.form', ['harbor' => new Harbor(['is_active' => true, 'sort' => Harbor::withTrashed()->max('sort') + 1])]);
+        return view('admin.harbors.form', ['harbor' => new Harbor(['is_active' => true, 'owners_can_list' => true, 'sort' => Harbor::withTrashed()->max('sort') + 1])]);
     }
 
     public function store(HarborRequest $request, RecordWriter $writer): RedirectResponse

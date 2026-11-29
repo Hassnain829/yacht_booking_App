@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dollarsToCents, weekendRateCents, charterCents, ownerNetCents } from '../../resources/js/lib/owner-estimate.js';
+import { dollarsToCents, weekendRateCents, charterCents, ownerNetCents, estimateMonthlyCents } from '../../resources/js/lib/owner-estimate.js';
 import { safeImageSrc } from '../../resources/js/lib/dom.js';
-import { listingTitle } from '../../resources/js/lib/listing-store.js';
+import { listingTitle } from '../../resources/js/lib/listing.js';
 
 test('dollarsToCents parses what owners type, and rejects everything else', () => {
     assert.equal(dollarsToCents('380'), 38000);
@@ -52,4 +52,21 @@ test('listingTitle falls back to year + make + model, then "Untitled boat"', () 
     assert.equal(listingTitle({ specs: { year: '2021', make: 'Other', model: 'Custom' } }), '2021 Custom');
     assert.equal(listingTitle({}), 'Untitled boat');
     assert.equal(listingTitle(null), 'Untitled boat');
+});
+
+test('the start page estimate matches the PHP EarningsEstimate (Phase6/ListingStartTest)', () => {
+    const table = {
+        hourly_by_length: [
+            { max_ft: 24, hourly_cents: 15000 }, { max_ft: 32, hourly_cents: 22500 }, { max_ft: 40, hourly_cents: 32500 },
+            { max_ft: 50, hourly_cents: 45000 }, { max_ft: 65, hourly_cents: 65000 }, { max_ft: 400, hourly_cents: 100000 },
+        ],
+        booked_hours_per_month: 24,
+        newer_boat_years: 10,
+        newer_boat_bonus_bp: 1000,
+    };
+    assert.equal(estimateMonthlyCents(38, 2020, table, 2000, 2026), 686400);
+    assert.equal(estimateMonthlyCents(38, 2010, table, 2000, 2026), 624000);
+    assert.equal(estimateMonthlyCents('20', '', table, 2000, 2026), 288000);
+    assert.equal(estimateMonthlyCents(500, null, table, 2000, 2026), 1920000);
+    assert.equal(estimateMonthlyCents('', 2020, table, 2000, 2026), null);
 });
