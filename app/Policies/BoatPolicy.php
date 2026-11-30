@@ -31,6 +31,14 @@ class BoatPolicy extends ManagedRecordPolicy
             : Response::denyAsNotFound();
     }
 
+    /** The admin's listing review (6.4): owner boats only — a house boat has no review (404). */
+    public function reviewListing(User $user, Boat $boat): Response
+    {
+        return $user->can($this->ability()) && $boat->ownership === BoatOwnership::Owner && ! $boat->trashed()
+            ? Response::allow()
+            : Response::denyAsNotFound();
+    }
+
     /** Change it in the wizard: the owner's own listing, still a draft or sent back for changes. */
     public function editListing(User $user, Boat $boat): Response
     {

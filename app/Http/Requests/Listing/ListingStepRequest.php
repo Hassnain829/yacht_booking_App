@@ -7,11 +7,13 @@ use App\Services\ListingWizard;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * A step of the owner's listing wizard (PLAN 6.2): the owner's own draft (or a listing sent back for changes) —
  * anyone else's, or one already submitted, is a 404 (BoatPolicy::editListing). Every step may also say which step
- * the owner moves on to (`step`, from a whitelist), so coming back resumes there.
+ * the owner moves on to (`step`, from a whitelist), so coming back resumes there — only the very next one: skipping
+ * ahead is refused before anything is saved (ListingWizard::canReach, 6.3).
  */
 abstract class ListingStepRequest extends FormRequest
 {
@@ -31,6 +33,17 @@ abstract class ListingStepRequest extends FormRequest
 
     /** @return array<string, mixed> */
     abstract protected function stepRules(): array;
+
+    /** @return list<callable(Validator): void> */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $step = $this->input('step');
+            if (is_string($step) && in_array($step, ListingWizard::STEPS, true) && ! ListingWizard::canReach($this->boat(), $step)) {
+                $validator->errors()->add('step', 'Please finish the steps in order.');
+            }
+        }];
+    }
 
     public function boat(): Boat
     {

@@ -12,7 +12,8 @@ use Illuminate\View\View;
 
 /**
  * "My boats" (mockup my-boats.html; real since 6.1): the owner's own listings, newest first. A draft continues in
- * the wizard and can be deleted; a listing sent back for changes opens the wizard again. Managing a published boat
+ * the wizard and can be deleted; a listing sent back for changes opens the wizard again; a submitted one waits for the
+ * team (6.4), a rejected one shows why. Managing a published boat
  * (calendar, prices, add-ons) comes with 6.5.
  */
 class BoatController extends Controller
@@ -21,6 +22,9 @@ class BoatController extends Controller
     private const NEXT_UP = [
         'intro' => 'Getting started', 'insuranceType' => 'Insurance type', 'location' => 'Location', 'title' => 'Title & description',
         'cancellation' => 'Cancellation policy', 'rules' => 'Rules', 'features' => 'Features', 'photos' => 'Photos', 'specs' => 'Specifications',
+        'availability' => 'Availability', 'advance' => 'Advance notice', 'multi' => 'Bookings per day', 'operators' => 'Captain & trip lengths',
+        'pricing' => 'Price', 'insurance' => 'Insurance', 'insuranceOwner' => 'Insurance questions', 'insuranceBoat' => 'Insurance questions',
+        'policy' => 'Insurance policy', 'review' => 'Review and submit',
     ];
 
     private const STATUS_CLASSES = [
@@ -29,6 +33,7 @@ class BoatController extends Controller
         'changes_requested' => 'bg-red-100 text-red-700',
         'approved' => 'bg-emerald-100 text-emerald-800',
         'published' => 'bg-emerald-100 text-emerald-800',
+        'rejected' => 'bg-red-100 text-red-700',
     ];
 
     public function index(Request $request): View
@@ -64,7 +69,7 @@ class BoatController extends Controller
                 $boat->marina_name ?? $boat->city,
             ])->filter()->implode(' · '),
             'next_up' => self::NEXT_UP[$boat->wizard_step] ?? 'Boat details',
-            'review_notes' => $status === BoatStatus::ChangesRequested ? $boat->review_notes : null,
+            'review_notes' => in_array($status, [BoatStatus::ChangesRequested, BoatStatus::Rejected], true) ? $boat->review_notes : null,
             'booking_enabled' => $boat->booking_enabled,
             'edit_url' => $editable ? route('listing.edit', $boat) : null,
             'delete_url' => $status === BoatStatus::Draft ? route('listing.destroy', $boat) : null,

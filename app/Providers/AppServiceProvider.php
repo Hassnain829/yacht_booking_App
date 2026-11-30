@@ -6,6 +6,7 @@ use App\Listeners\SecurityEventSubscriber;
 use App\Models\Addon;
 use App\Models\Amenity;
 use App\Models\Boat;
+use App\Models\BoatInsurance;
 use App\Models\Booking;
 use App\Models\CancellationPolicy;
 use App\Models\Captain;
@@ -104,6 +105,7 @@ class AppServiceProvider extends ServiceProvider
             'setting' => Setting::class,
             'booking' => Booking::class,
             'promo_code' => PromoCode::class,
+            'boat_insurance' => BoatInsurance::class, // its certificate of insurance (6.3)
         ]);
     }
 

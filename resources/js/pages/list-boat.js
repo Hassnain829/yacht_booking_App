@@ -15,7 +15,7 @@ import { renderIcons } from '../lib/icons.js';
 import { toast } from '../lib/toast.js';
 import { formatCents, formatBp } from '../lib/money.js';
 import { formatDate, formatTime } from '../lib/dates.js';
-import { http, HttpError } from '../lib/http.js';
+import { http, HttpError, newIdempotencyKey } from '../lib/http.js';
 import { listingTitle } from '../lib/listing.js';
 import { dollarsToCents, charterCents, ownerNetCents, weekendRateCents, estimateMonthlyCents } from '../lib/owner-estimate.js';
 
@@ -28,7 +28,6 @@ const YEARS = Array.from({ length: 77 }, (_, i) => String(new Date().getFullYear
 const SECTIONS = ['Boat details', 'Availability', 'Operators and pricing', 'Review and submit'];
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 const MAX_PHOTOS = 20;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const WHOLE = { cents: 'never' };
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -75,7 +74,7 @@ export default function listBoat() {
         pricing: { hourly: '', min_hours: 2, weekend_markup_bp: O.pricing.default_weekend_markup_bp, cleaning_fee: '', fixed: {} },
         insurance_owner: { years: '', company: '', claims: 'no', criminal: 'no', over_capacity: 'no', bankruptcy: 'no', business: 'no', other_policy: 'no' },
         insurance_boat: { value: '', customized: 'no', underlying: 'no', attachments: 'no', seaworthy: 'yes', racing: 'no', special: 'no', captained: 'yes' },
-        commercial: { carrier: '', policy: '', expires: '', liability: '', coi: '' },
+        policy: { carrier: '', policy: '', expires: '', liability: '', certify: false, coi: '', coi_url: '' },
         owner: { first_name: '', last_name: '', email: '', phone: '', ...data.owner },
     });
 
@@ -350,8 +349,8 @@ export default function listBoat() {
             body: () => html`<div class="space-y-5">
                 ${radioCard({
                     group: 'insurance_type', value: 'recreational', title: 'I have recreational boat insurance', sub: 'Select this if you own a personal boat.', tag: 'Most common', selected: s.insurance_type === 'recreational',
-                    body: trusted(`<p>Chicago Yacht Booking partners with a trip-based marine insurer to offer an insurance plan for owners listing their personal boats. This rental policy covers the boat during each booking. It's added on top of your recreational policy for a fee, so you can rent your boat peer-to-peer.</p>
-                        <p class="mt-4 inline-flex items-center gap-2 font-bold text-navy-900"><i data-lucide="shield-check" class="h-5 w-5 text-brass-500"></i>Coverage is arranged later in this flow</p>`),
+                    body: trusted(`<p>Chicago Yacht Booking is adding a trip-based marine insurance plan for owners listing their personal boats, on top of your recreational policy. Until it's live, your boat is listed under your own policy.</p>
+                        <p class="mt-4 inline-flex items-center gap-2 font-bold text-navy-900"><i data-lucide="shield-check" class="h-5 w-5 text-brass-500"></i>You'll add your policy and its certificate later in this flow</p>`),
                 })}
                 ${radioCard({
                     group: 'insurance_type', value: 'commercial', title: 'I have commercial charter insurance', sub: 'Select this if you run a boat rental or charter business.', selected: s.insurance_type === 'commercial',
@@ -517,12 +516,10 @@ export default function listBoat() {
                 </div>`,
         },
 
-        /* Until 6.3 builds availability → submit, the boat details end here. */
-        { id: 'detailsSaved', section: 1, layout: 'full', body: () => detailsSavedHTML() },
-
-        /* ---------------- Availability ---------------- */
+        /* ---------------- Availability (6.3: each step saved on the server) ---------------- */
         {
-            id: 'availability', section: 2,
+            id: 'availability', section: 2, errors: 'availability.',
+            save: () => ['availability', { mode: s.availability.mode, days: s.availability.days }],
             left: () => ({
                 title: 'Select the available days and start times',
                 text: trusted(`<p>You can use the default options we selected or customize the available days and start times yourself.</p>
@@ -559,14 +556,16 @@ export default function listBoat() {
         },
         {
             id: 'advance', section: 2,
+            save: () => ['advance', { advance_notice: s.advance_notice }],
             left: () => ({ title: 'Select your advance notice', text: 'How much time do you need to prepare for potential last-minute requests? For example, if you select 7 days, this boat will only be available for bookings that start at least 7 days later. We recommend selecting 6 hours or less to capture last-minute bookings.' }),
             valid: () => Boolean(s.advance_notice),
             body: () => radioTiles('advance_notice', O.advance_notice),
         },
         {
             id: 'multi', section: 2,
+            save: () => ['multi', { allow: s.multi_booking.allow, buffer: s.multi_booking.allow === 'yes' ? s.multi_booking.buffer : null }],
             left: () => ({ title: 'Do you want to allow multiple bookings in one day?', text: 'Earn more from your boat by allowing multiple bookings on the same day. You have control over the start times and durations you offer.' }),
-            valid: () => Boolean(s.multi_booking.allow),
+            valid: () => Boolean(s.multi_booking.allow) && (s.multi_booking.allow === 'no' || Boolean(s.multi_booking.buffer)),
             body: () => html`<div class="space-y-5">
                 ${radioCard({ group: 'multi_booking.allow', value: 'no', title: 'No', sub: 'This boat can only be booked once a day', selected: s.multi_booking.allow === 'no' })}
                 ${radioCard({
@@ -578,43 +577,38 @@ export default function listBoat() {
             </div>`,
         },
 
-        /* ---------------- Operators, durations and pricing (+ insurance) ---------------- */
+        /* ---------------- Captain, durations and pricing (+ insurance) ---------------- */
         {
             id: 'operators', section: 3,
+            save: () => ['operators', { captain: s.operators.captain_network === 'no' ? 'owner' : 'platform', fishing_charter: s.operators.fishing_charter, durations: sortedDurations(), fuel: s.fuel }],
             left: () => ({
-                title: 'Choose who operates your boat and desired booking durations.',
-                text: 'You can let renters who you approve and/or a captain operate your boat.',
-                tips: tipsCard('We offer flexibility for you and captains', 'Chicago Yacht Booking will provide a list of vetted USCG captains you can approve. If you or a captain you know wish to operate the boat, joining our captain network is easy.'),
+                title: 'Choose your captain and the trip lengths you offer.',
+                text: 'Every trip on Chicago Yacht Booking is run by a USCG-licensed captain, so your guests never drive your boat.',
+                tips: tipsCard('We offer flexibility for you and captains', 'Chicago Yacht Booking provides vetted USCG captains from our network. If you or a captain you know wish to run your trips, joining our captain network is easy.'),
             }),
-            valid: () => (s.operators.renter || s.operators.captain) && s.durations.length > 0 && Boolean(s.fuel),
-            body: () => {
-                const tooLong = len() > R.renter_max_length_ft;
-                const opt = (key, title, sub, disabled) => {
-                    const on = s.operators[key];
-                    return html`<button type="button" data-op="${key}" ${disabled ? trusted('disabled') : ''} aria-pressed="${on}" class="flex w-full items-start gap-3 p-5 text-left transition disabled:cursor-not-allowed disabled:opacity-50">
-                        <span class="mt-0.5">${checkBox(on)}</span>
-                        <span><span class="block text-sm font-bold text-navy-950">${title}</span><span class="mt-0.5 block text-xs text-navy-500">${sub}</span></span>
-                    </button>`;
-                };
-                return html`
-                    ${h3('Who can operate your boat? Select one or both options.')}
-                    <div class="mt-4 divide-y divide-navy-100 rounded-2xl bg-white ring-2 ring-navy-100">
-                        ${opt('renter', 'Renter operates my boat', tooLong ? `Our insurance partner requires boats over ${R.renter_max_length_ft} feet long to be captained.` : 'Approved renters with boating experience can drive your boat.', tooLong)}
-                        ${opt('captain', 'USCG-certified captain operates my boat', `A licensed captain runs every trip — required for boats over ${R.renter_max_length_ft} ft.`)}
-                        ${s.operators.captain ? html`<div class="px-5">
-                            ${yesNo('operators.captain_network', 'Will you use the Chicago Yacht Booking captain network?')}
-                            ${yesNo('operators.fishing_charter', 'Is this a captained fishing charter?')}
-                        </div>` : ''}
-                    </div>
-                    ${h3("Select which durations you'd like to offer.", 'mt-10')}
-                    <div class="mt-4">${checkTiles('durations', O.durations.map((h) => [h, `${h} hours`]), 'grid-cols-2 sm:grid-cols-3')}</div>
-                    ${h3('Who pays for fuel?', 'mt-10')}
-                    <div class="mt-4">${radioTiles('fuel', [['renter', 'Renter pays'], ['owner', 'I pay']], 'sm:grid-cols-2')}</div>
-                    <p class="mt-3 text-xs text-navy-500">${s.fuel === 'renter' ? 'Fuel used is calculated and charged to the renter after each trip.' : 'Fuel cost is included in your listing price.'}</p>`;
-            },
+            valid: () => Boolean(s.operators.captain_network) && s.durations.length > 0 && Boolean(s.fuel),
+            body: () => html`
+                ${h3('Who captains your boat?')}
+                <div class="mt-4 space-y-4">
+                    ${radioCard({ group: 'operators.captain_network', value: 'yes', title: 'A captain from our network', sub: 'We assign a vetted USCG-licensed captain to every trip.', tag: 'Most common', selected: s.operators.captain_network === 'yes' })}
+                    ${radioCard({ group: 'operators.captain_network', value: 'no', title: 'My own USCG-licensed captain', sub: 'You or a captain you know runs your trips. Our team checks the license before your boat goes live.', selected: s.operators.captain_network === 'no' })}
+                </div>
+                <div class="mt-2">${yesNo('operators.fishing_charter', 'Is this a captained fishing charter?')}</div>
+                ${h3("Select which durations you'd like to offer.", 'mt-8')}
+                <div class="mt-4">${checkTiles('durations', O.durations.map((h) => [h, `${h} hours`]), 'grid-cols-2 sm:grid-cols-3')}</div>
+                ${h3('Who pays for fuel?', 'mt-10')}
+                <div class="mt-4">${radioTiles('fuel', [['renter', 'Renter pays'], ['owner', 'I pay']], 'sm:grid-cols-2')}</div>
+                <p class="mt-3 text-xs text-navy-500">${s.fuel === 'renter' ? 'Fuel used is calculated and charged to the renter after each trip.' : 'Fuel cost is included in your listing price.'}</p>`,
         },
         {
-            id: 'pricing', section: 3,
+            id: 'pricing', section: 3, errors: 'pricing.',
+            save: () => ['pricing', {
+                hourly: s.pricing.hourly,
+                min_hours: Number(s.pricing.min_hours),
+                weekend_markup_bp: Number(s.pricing.weekend_markup_bp),
+                cleaning_fee: s.pricing.cleaning_fee,
+                fixed: Object.fromEntries(Object.entries(s.pricing.fixed).filter(([h, v]) => v !== '' && Number(h) >= Number(s.pricing.min_hours) && s.durations.includes(Number(h)))),
+            }],
             left: () => ({
                 title: 'Set your price',
                 text: 'You decide what guests pay for your boat. Our team reviews your rates before the boat goes live and may suggest changes for the Chicago market.',
@@ -636,19 +630,19 @@ export default function listBoat() {
             left: () => ({ eyebrow: `Great progress${s.owner.first_name ? `, ${s.owner.first_name}` : ''}!`, title: "Let's get you insured" }),
             body: () => html`
                 <div class="rounded-[2rem] bg-white p-8 shadow-card ring-1 ring-navy-100 md:p-10">
-                    <p class="text-xs font-bold uppercase tracking-[0.2em] text-brass-600">Insurance provided by</p>
+                    <p class="text-xs font-bold uppercase tracking-[0.2em] text-brass-600">Coming soon</p>
                     <p class="mt-2 flex items-center gap-3 font-display text-3xl text-navy-950"><i data-lucide="shield-check" class="h-8 w-8 text-brass-500"></i>Our marine insurance partner</p>
-                    <p class="mt-6 text-sm leading-relaxed text-navy-600">We want everyone to feel secure while your boat is being rented. Chicago Yacht Booking partners with a trip-based marine insurer to offer an exclusive insurance plan required for owners listing personal boats. A small percentage of the listing price helps protect you, your boat, and your guests in case something happens on the water.</p>
-                    <p class="mt-4 text-sm leading-relaxed text-navy-600">To get started, we'll need a few more details about you and your boat.</p>
+                    <p class="mt-6 text-sm leading-relaxed text-navy-600">We want everyone to feel secure while your boat is being rented. Chicago Yacht Booking is partnering with a trip-based marine insurer to cover owners' personal boats during each booking. Until that cover is live, your boat is listed under your own insurance policy.</p>
+                    <p class="mt-4 text-sm leading-relaxed text-navy-600">Next, we'll ask the questions the insurer needs about you and your boat, then your current policy and its certificate.</p>
                 </div>`,
         },
         {
-            id: 'insuranceOwner', section: 3, when: rec,
+            id: 'insuranceOwner', section: 3, when: rec, errors: 'insurance_owner.',
+            save: () => ['insuranceOwner', { ...s.insurance_owner }],
             left: () => ({
                 title: "Let's get you and your boat peer-to-peer insurance",
-                text: trusted(`<p>Chicago Yacht Booking requires owners listing their personal boats to secure peer-to-peer insurance.</p>
-                    <p class="mt-3">Through our insurance partner, a trip-based boat insurance provider, your bookings on our platform are covered by peer-to-peer insurance.</p>
-                    <p class="mt-3">Our partner needs these additional details to review your boat for insurance approval.</p>`),
+                text: trusted(`<p>Our insurance partner needs these details to review you and your boat for peer-to-peer cover.</p>
+                    <p class="mt-3">We keep your answers private and share them only with the insurer.</p>`),
             }),
             valid: () => String(s.insurance_owner.years).trim() !== '' && Number(s.insurance_owner.years) >= 0 && Number(s.insurance_owner.years) <= 80,
             body: () => html`
@@ -667,14 +661,13 @@ export default function listBoat() {
                 </div>`,
         },
         {
-            id: 'insuranceBoat', section: 3, when: rec,
+            id: 'insuranceBoat', section: 3, when: rec, errors: 'insurance_boat.',
+            save: () => ['insuranceBoat', { ...s.insurance_boat, captained: 'yes' }],
             left: () => ({ title: 'A few details about your boat', text: 'These answers help our insurance partner price and approve coverage for your boat. Answer as accurately as you can — you can update them before submitting.' }),
             valid: () => Number(s.insurance_boat.value) > 0,
-            body: () => {
-                const captainOver = R.captain_required_over_ft;
-                return html`
+            body: () => html`
                 <div class="rounded-[2rem] bg-white p-6 ring-1 ring-navy-100 md:p-8">
-                    ${field({ label: 'Boat value (USD)', bind: 'insurance_boat.value', type: 'number', placeholder: 'e.g. 250000', required: true, hint: 'Current market value of the boat.', attrs: 'min="0" max="100000000" inputmode="numeric"' })}
+                    ${field({ label: 'Boat value (USD)', bind: 'insurance_boat.value', type: 'number', placeholder: 'e.g. 250000', required: true, hint: 'Current market value of the boat.', attrs: 'min="1" max="100000000" inputmode="numeric"' })}
                     <div class="mt-4">
                         ${yesNo('insurance_boat.customized', "Has the boat been customized, modified, or altered from the original manufacturer's specifications?")}
                         ${yesNo('insurance_boat.underlying', "In addition to our partner's coverage, do you have and will you maintain an underlying insurance policy?")}
@@ -682,42 +675,50 @@ export default function listBoat() {
                         ${yesNo('insurance_boat.seaworthy', 'Will the boat be seaworthy during all charters?')}
                         ${yesNo('insurance_boat.racing', 'Is the boat designed for racing or experimental purposes?')}
                         ${yesNo('insurance_boat.special', 'Is the boat classified as any of the following: a submersible, conversion, hovercraft, hydrofoil, hydroplane, shuttle craft, repurposed military vessel, homemade vessel, personal watercraft such as jet-skis, or similar?')}
-                        ${yesNo('insurance_boat.captained', 'Will the boat be driven by a United States Coast Guard licensed captain?', { note: len() > captainOver ? `Your boat is ${len()} ft — boats over ${captainOver} feet are required to be captained.` : `Note: Boats over ${captainOver} feet are required to be captained.`, lock: len() > captainOver ? 'yes' : null })}
+                        ${yesNo('insurance_boat.captained', 'Will the boat be driven by a United States Coast Guard licensed captain?', { note: 'Every trip on Chicago Yacht Booking is captained by a USCG-licensed captain.', lock: 'yes' })}
                     </div>
-                </div>`;
-            },
+                </div>`,
         },
         {
-            id: 'commercial', section: 3, when: () => !rec(),
-            left: () => ({ title: 'Your commercial charter insurance', text: 'Commercial operators keep their own coverage. Add your policy details so our team can verify it before your boat goes live.' }),
-            valid: () => Boolean(s.commercial.carrier.trim() && s.commercial.policy.trim() && s.commercial.expires && s.commercial.liability),
+            id: 'policy', section: 3, errors: 'policy.',
+            save: () => ['policy', { carrier: s.policy.carrier, policy: s.policy.policy, expires: s.policy.expires, liability: rec() ? null : s.policy.liability, certify: s.policy.certify }],
+            left: () => (rec()
+                ? { title: 'Your current boat insurance', text: "Until our trip-based insurance partner is live, every boat is listed under the owner's own policy. Add your policy and upload its certificate so our team can check it before your boat goes live." }
+                : { title: 'Your commercial charter insurance', text: 'Commercial operators keep their own coverage. Add your policy details so our team can verify it before your boat goes live.' }),
+            valid: () => Boolean(s.policy.carrier.trim() && s.policy.policy.trim() && s.policy.expires && (rec() || s.policy.liability) && s.policy.coi && s.policy.certify) && !uploading,
             body: () => html`
                 <div class="grid gap-5 sm:grid-cols-2">
-                    ${field({ label: 'Insurance carrier', bind: 'commercial.carrier', placeholder: 'Carrier name', required: true, span: 'sm:col-span-2', attrs: 'maxlength="120"' })}
-                    ${field({ label: 'Policy number', bind: 'commercial.policy', placeholder: 'Policy #', required: true, attrs: 'maxlength="60"' })}
-                    ${field({ label: 'Policy expiration date', bind: 'commercial.expires', type: 'date', required: true })}
-                    ${field({ label: 'Liability coverage', bind: 'commercial.liability', options: O.liability, required: true, span: 'sm:col-span-2' })}
+                    ${field({ label: 'Insurance carrier', bind: 'policy.carrier', placeholder: 'Carrier name', required: true, span: 'sm:col-span-2', attrs: 'maxlength="120"' })}
+                    ${field({ label: 'Policy number', bind: 'policy.policy', placeholder: 'Policy #', required: true, attrs: 'maxlength="60"' })}
+                    ${field({ label: 'Policy expiration date', bind: 'policy.expires', type: 'date', required: true })}
+                    ${rec() ? '' : field({ label: 'Liability coverage', bind: 'policy.liability', options: O.liability, required: true, span: 'sm:col-span-2' })}
                 </div>
                 <div class="mt-6">
-                    <span class="text-sm font-bold text-navy-800">Certificate of insurance</span>
-                    <label class="mt-2 flex cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed border-navy-200 bg-navy-50/50 p-5 transition hover:border-navy-400">
-                        <i data-lucide="file-up" class="h-7 w-7 shrink-0 text-navy-400"></i>
-                        <span class="text-sm"><span class="block font-bold text-navy-900">${s.commercial.coi || 'Upload PDF or image'}</span><span class="text-xs text-navy-400">Must list Chicago Yacht Booking as additional insured</span></span>
+                    <span class="text-sm font-bold text-navy-800">Certificate of insurance <span class="text-brass-600">*</span></span>
+                    <label class="mt-2 flex cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed ${s.policy.coi ? 'border-emerald-300 bg-emerald-50/60' : 'border-navy-200 bg-navy-50/50'} p-5 transition hover:border-navy-400">
+                        <i data-lucide="${uploading ? 'loader' : s.policy.coi ? 'file-check' : 'file-up'}" class="h-7 w-7 shrink-0 ${s.policy.coi ? 'text-emerald-600' : 'text-navy-400'}"></i>
+                        <span class="min-w-0 text-sm"><span class="block truncate font-bold text-navy-900">${uploading ? 'Uploading…' : s.policy.coi || 'Upload PDF or image'}</span><span class="text-xs text-navy-400">${s.policy.coi ? 'Choose another file to replace it. ' : ''}${rec() ? 'PDF, JPG or PNG up to 10 MB.' : 'Must list Chicago Yacht Booking as additional insured. PDF, JPG or PNG up to 10 MB.'}</span></span>
                         <input type="file" id="coi-input" accept="application/pdf,image/jpeg,image/png" class="hidden">
                     </label>
-                </div>`,
+                    ${s.policy.coi_url ? html`<a href="${safeUrl(s.policy.coi_url)}" target="_blank" rel="noopener" class="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-brass-600 hover:text-brass-700"><i data-lucide="external-link" class="h-3.5 w-3.5"></i>View the uploaded certificate</a>` : ''}
+                    <p class="mt-2 text-xs text-navy-400">Only you and our team can open this file.</p>
+                </div>
+                <button type="button" data-toggle="policy.certify" aria-pressed="${s.policy.certify}" class="mt-6 flex w-full items-start gap-3 rounded-2xl bg-navy-50/70 p-4 text-left text-sm leading-relaxed text-navy-700">
+                    <span class="mt-0.5">${checkBox(s.policy.certify)}</span>
+                    <span>I certify that this policy is current, covers this boat, and that the details above are true and correct.</span>
+                </button>`,
         },
 
         /* ---------------- Review & submit ---------------- */
         {
-            id: 'review', section: 4, layout: 'full',
-            valid: () => Boolean(s.owner.first_name.trim() && s.owner.last_name.trim() && EMAIL.test(s.owner.email.trim()) && s.owner.phone.replace(/\D/g, '').length >= 10),
+            id: 'review', section: 4, layout: 'full', errors: 'owner.',
+            valid: () => s.owner.phone.replace(/\D/g, '').length >= 10 && s.photos.length >= R.min_photos,
             body: () => reviewHTML(),
         },
         { id: 'done', section: 5, layout: 'full', body: () => doneHTML() },
     ];
 
-    const active = () => STEPS.filter((st) => (!st.when || st.when()) && (data.steps.includes(st.id) || (st.id === 'detailsSaved' && !data.steps.includes('availability'))));
+    const active = () => STEPS.filter((st) => (!st.when || st.when()) && (data.steps.includes(st.id) || st.id === 'done'));
     const cur = () => active().find((st) => st.id === s.step) || active()[0];
 
     /* ------------------------------------------------------------------ */
@@ -754,6 +755,20 @@ export default function listBoat() {
         ]);
     }
 
+    function policyCard() {
+        const p = s.policy;
+        return card(rec() ? 'Your policy' : 'Commercial charter insurance', html`
+            ${rows([
+                ['Insurance type', rec() ? 'Recreational boat insurance' : 'Commercial charter insurance'],
+                ['Carrier', val(p.carrier)],
+                ['Policy number', val(p.policy)],
+                ['Expires', p.expires ? formatDate(p.expires) : dash],
+                ...(rec() ? [] : [['Liability coverage', val(p.liability)]]),
+                ['Certificate of insurance', val(p.coi)],
+                ['Certified true and current', p.certify ? 'Yes' : 'No'],
+            ])}`, 'policy');
+    }
+
     function reviewHTML() {
         const p = s.specs;
         const l = s.location;
@@ -772,7 +787,7 @@ export default function listBoat() {
             </div>
         </section>
         <div class="container max-w-6xl py-14">
-            ${photoWarn ? html`<div class="mb-10 flex flex-col gap-3 rounded-2xl bg-amber-50 p-5 text-sm text-amber-900 ring-1 ring-amber-200 sm:flex-row sm:items-center sm:justify-between"><p class="flex items-center gap-2"><i data-lucide="triangle-alert" class="h-5 w-5 shrink-0"></i>Add at least ${R.min_photos} photos before your boat can be approved. You can still submit now and add them later.</p><button type="button" data-edit="photos" class="shrink-0 font-bold underline">Add photos</button></div>` : ''}
+            ${photoWarn ? html`<div class="mb-10 flex flex-col gap-3 rounded-2xl bg-amber-50 p-5 text-sm text-amber-900 ring-1 ring-amber-200 sm:flex-row sm:items-center sm:justify-between"><p class="flex items-center gap-2"><i data-lucide="triangle-alert" class="h-5 w-5 shrink-0"></i>Add at least ${R.min_photos} photos before you submit your boat.</p><button type="button" data-edit="photos" class="shrink-0 font-bold underline">Add photos</button></div>` : ''}
             ${block('Boat details', [
                 card('Specifications', html`
                     ${eyebrowLabel('General information')}
@@ -781,7 +796,13 @@ export default function listBoat() {
                     ${rows([['Number of engines', val(p.engines)], ['Engine type', val(p.engine_type)], ['Engine year', val(p.engine_year)], ['Total horsepower', val(p.horsepower)]])}
                     <div class="mt-5">${eyebrowLabel('Capacity')}</div>
                     ${rows([['Staterooms', val(p.staterooms)], ['Sleeps', val(p.sleeps)], ['Bed count', val(p.beds)], ['Passenger capacity', val(p.passengers)]])}`, 'specs'),
-                card('Location', rows([['Location type', val(l.type)], ['Country / Territory', val(l.country)], ['Street address', val(l.street)], ['City', val(l.city)], ['State / Province', val(l.state)], ['Zip code', val(l.zip)]]), 'location'),
+                card('Location', rows([
+                    ['Location type', val(l.type)],
+                    ...(marinaType() ? [['Harbor or marina', l.harbor === 'other' ? val(l.marina) : labelOf(O.harbors, l.harbor)]] : []),
+                    ...(locationFields().includes('slip') ? [[l.type === 'Marina mooring' ? 'Mooring number' : 'Slip number', val(l.slip)]] : []),
+                    ...(locationFields().includes('dock') ? [['Dock / Pier', val(l.dock)]] : []),
+                    ...(ourHarbor() ? [] : [['Street address', val(l.street)], ['City', val(l.city)], ['State', val(l.state)], ['Zip code', val(l.zip)]]),
+                ]), 'location'),
                 card('Title & description', html`<p class="font-display text-xl text-navy-950">${val(s.title)}</p><p class="mt-3 whitespace-pre-line text-sm leading-relaxed text-navy-600">${val(s.description)}</p>`, 'title'),
                 card('Cancellation policy', c ? html`<p class="font-bold text-navy-950">${c.name}</p><ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-navy-600">${c.points.map((x) => html`<li>${x}</li>`)}</ul>` : dash, 'cancellation'),
                 card('Preferences', html`<p class="mb-3 text-sm text-navy-500">What is allowed on your boat?</p>${chips(s.rules)}`, 'rules'),
@@ -794,8 +815,8 @@ export default function listBoat() {
                 card('Multiple-booking days', rows([['Allow multiple bookings on the same day', yn(s.multi_booking.allow)], ...(s.multi_booking.allow === 'yes' ? [['Buffer time', labelOf(O.buffers, s.multi_booking.buffer)]] : [])]), 'multi'),
             ])}
             ${block('Operators and pricing', [
-                card('Booking options', html`
-                    ${rows([['Is this a captained fishing charter?', s.operators.captain ? yn(s.operators.fishing_charter) : 'No'], ['Renter operates my boat', s.operators.renter ? 'Yes' : 'No'], ['USCG-certified captain operates my boat', s.operators.captain ? 'Yes' : 'No'], ['Will you use the Chicago Yacht Booking captain network?', s.operators.captain ? yn(s.operators.captain_network) : 'No']])}
+                card('Captain and durations', html`
+                    ${rows([['Captain', s.operators.captain_network === 'no' ? 'My own USCG-licensed captain' : 'A captain from our network'], ['Is this a captained fishing charter?', yn(s.operators.fishing_charter)]])}
                     <div class="mb-2 mt-5">${eyebrowLabel('Booking durations')}</div>${chips(sortedDurations().map((h) => `${h} hours`))}
                     <div class="mb-1 mt-5">${eyebrowLabel('Fuel policy')}</div>${rows([['Who pays for fuel?', s.fuel === 'owner' ? 'I pay' : 'Renter pays']])}`, 'operators'),
                 card('Pricing', pricingRows(), 'pricing'),
@@ -822,18 +843,13 @@ export default function listBoat() {
                     ['Special vessel classification (submersible, hovercraft, PWC…)?', yn(s.insurance_boat.special)],
                     ['Driven by a USCG licensed captain?', yn(s.insurance_boat.captained)],
                 ]), 'insuranceBoat'),
-            ] : [
-                card('Commercial charter insurance', rows([['Insurance type', 'Commercial charter insurance'], ['Carrier', val(s.commercial.carrier)], ['Policy number', val(s.commercial.policy)], ['Expires', s.commercial.expires ? formatDate(s.commercial.expires) : dash], ['Liability coverage', val(s.commercial.liability)], ['Certificate of insurance', val(s.commercial.coi)]]), 'commercial'),
-            ])}
+                policyCard(),
+            ] : [policyCard()])}
             ${block('Your details', [html`
                 <div class="rounded-3xl bg-white p-6 shadow-xs ring-1 ring-navy-100 md:p-7">
-                    <p class="text-sm text-navy-500">We'll use these to contact you about your listing. <span class="text-navy-400">(In the live site this comes from your owner account.)</span></p>
-                    <div class="mt-5 grid gap-5 sm:grid-cols-2">
-                        ${field({ label: 'First name', bind: 'owner.first_name', required: true, attrs: 'autocomplete="given-name" maxlength="60"' })}
-                        ${field({ label: 'Last name', bind: 'owner.last_name', required: true, attrs: 'autocomplete="family-name" maxlength="60"' })}
-                        ${field({ label: 'Email', bind: 'owner.email', type: 'email', required: true, attrs: 'autocomplete="email" maxlength="254"' })}
-                        ${field({ label: 'Mobile phone', bind: 'owner.phone', type: 'tel', placeholder: '(312) 000-0000', required: true, attrs: 'autocomplete="tel" maxlength="30"' })}
-                    </div>
+                    <p class="mb-3 text-sm text-navy-500">We'll use these to contact you about your listing. Your name and email come from your account.</p>
+                    ${rows([['Name', `${s.owner.first_name} ${s.owner.last_name}`.trim() || dash], ['Email', val(s.owner.email)]])}
+                    <div class="mt-5">${field({ label: 'Mobile phone', bind: 'owner.phone', type: 'tel', placeholder: '(312) 555-0100', required: true, hint: 'Saved on your account.', attrs: 'autocomplete="tel" maxlength="30"' })}</div>
                 </div>`])}
             <div class="grid gap-6 border-t border-navy-100 pt-12 lg:grid-cols-[1fr_1.6fr] lg:gap-12">
                 <h2 class="font-display text-3xl text-navy-950 md:text-4xl">Chicago Yacht Booking standards</h2>
@@ -843,23 +859,6 @@ export default function listBoat() {
                 </div>
             </div>
         </div>`;
-    }
-
-    function detailsSavedHTML() {
-        return html`
-        <section class="relative isolate grid min-h-[calc(100svh-4rem)] place-items-center overflow-hidden bg-navy-950 px-4 py-16 text-white">
-            <img src="${safeUrl(data.images.hero)}" alt="" class="absolute inset-0 -z-20 h-full w-full object-cover opacity-25">
-            <div class="absolute inset-0 -z-10 bg-gradient-to-b from-navy-950/70 to-navy-950"></div>
-            <div class="w-full max-w-2xl text-center">
-                <span class="mx-auto grid h-20 w-20 place-items-center rounded-full bg-brass-400 text-navy-950 shadow-glow"><i data-lucide="check" class="h-10 w-10"></i></span>
-                <h1 class="mt-6 font-display text-4xl md:text-6xl">Your boat details are saved</h1>
-                <p class="mx-auto mt-4 max-w-lg text-white/70">The next part of your listing — availability, your captain and insurance, then review and submit — opens in our next update. Your draft is safe: you'll continue right where you left off.</p>
-                <div class="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
-                    <a href="${safeUrl(data.urls.boats)}" class="inline-flex items-center justify-center gap-2 rounded-full bg-brass-400 px-8 py-4 text-sm font-bold text-navy-950 shadow-glow transition hover:-translate-y-0.5 hover:bg-brass-300">Go to my boats <i data-lucide="arrow-right" class="h-4 w-4"></i></a>
-                    <button type="button" data-edit-details class="inline-flex items-center gap-2 rounded-full border border-white/25 px-8 py-4 text-sm font-bold hover:bg-white hover:text-navy-950">Review my boat details</button>
-                </div>
-            </div>
-        </section>`;
     }
 
     function doneHTML() {
@@ -948,8 +947,9 @@ export default function listBoat() {
     }
 
     function normalize() {
-        if (len() > R.renter_max_length_ft) s.operators.renter = false;
-        if (len() > R.captain_required_over_ft) s.insurance_boat.captained = 'yes';
+        s.operators.renter = false; // every trip is captained (D24)
+        s.operators.captain = true;
+        s.insurance_boat.captained = 'yes';
         s.durations = s.durations.filter((h) => O.durations.includes(h));
         const durations = sortedDurations();
         if (!durations.includes(Number(s.pricing.min_hours))) s.pricing.min_hours = durations[0] ?? '';
@@ -975,7 +975,7 @@ export default function listBoat() {
     function updateBar() {
         const st = cur();
         const bar = $('wizard-bar');
-        if (st.id === 'done' || st.id === 'detailsSaved') {
+        if (st.id === 'done') {
             bar.replaceChildren();
             return;
         }
@@ -991,7 +991,7 @@ export default function listBoat() {
         normalize();
         const st = cur();
         setHtml(root, st.layout === 'full' ? st.body() : splitHTML(st));
-        const fullScreen = st.id === 'done' || st.id === 'detailsSaved';
+        const fullScreen = st.id === 'done';
         main.classList.toggle('pb-20', !fullScreen);
         $('wizard-bar').classList.toggle('hidden', fullScreen);
         $('save-exit').textContent = fullScreen ? 'Exit' : 'Save and exit';
@@ -1213,7 +1213,7 @@ export default function listBoat() {
         const act = active();
         const target = returnToReview ? 'review' : act[act.indexOf(st) + 1]?.id;
         saveStep(st, target);
-        if (!target || target === 'detailsSaved' || target === 'review') {
+        if (!target || target === 'review') {
             // The end of what's on the server so far, or the review: show it once it's all saved.
             setBusy(true);
             const saved = await flush();
@@ -1238,10 +1238,61 @@ export default function listBoat() {
         }
         go(act[i - 1].id);
     }
-    function submit() {
-        s.status = s.original_status === 'approved' ? 'approved' : 'pending';
-        s.submitted_at = new Date().toISOString();
-        go('done');
+    /** Submit (6.3): everything saved first, then the server checks the whole listing again. */
+    let submitKey = null;
+    async function submit() {
+        setBusy(true);
+        const saved = await flush();
+        if (!saved) {
+            setBusy(false);
+            return;
+        }
+        submitKey ??= newIdempotencyKey(); // one key per Submit, so a retry after a lost answer isn't sent twice
+        try {
+            await http.post(data.urls.submit, { phone: s.owner.phone, standards: true }, { idempotencyKey: submitKey });
+            leaving = true;
+            s.status = 'pending_review';
+            setBusy(false);
+            go('done');
+        } catch (error) {
+            submitKey = null;
+            setBusy(false);
+            const missing = error instanceof HttpError && error.status === 422 ? Object.keys(error.errors ?? {}).find((key) => key.startsWith('steps.')) : null;
+            const step = missing ? active().find((x) => x.id === missing.slice(6)) : null;
+            if (step && step.id !== 'review') {
+                returnToReview = true;
+                go(step.id);
+                toast(error.errors[missing][0], 'error');
+            } else if (missing) {
+                toast(error.errors[missing][0], 'error');
+            } else {
+                showErrors(error, cur());
+            }
+        }
+    }
+
+    /** The certificate of insurance goes up at once (a private file; the step's other fields save with Continue). */
+    async function uploadCertificate(file) {
+        if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+            toast('Please choose a PDF, JPG or PNG up to 10 MB', 'error');
+            return;
+        }
+        if (uploading) return;
+        uploading = true;
+        render();
+        try {
+            const form = new FormData();
+            form.append('certificate', file);
+            const { data: listing } = await http.post(data.urls.certificate, form, { timeout: 120000 });
+            s.policy.coi = listing.policy.coi;
+            s.policy.coi_url = listing.policy.coi_url;
+            toast('Certificate uploaded');
+        } catch (error) {
+            showErrors(error, cur());
+        } finally {
+            uploading = false;
+            render();
+        }
     }
 
     /** Enable / disable Continue in place. Rebuilding the bar here would swallow a click: a text field's "change"
@@ -1314,12 +1365,14 @@ export default function listBoat() {
         if (t.closest('[data-back]')) return back();
         if ((b = t.closest('[data-edit]'))) {
             returnToReview = true;
-            s.step = b.dataset.edit;
-            render();
+            go(b.dataset.edit);
             return;
         }
-        if (t.closest('[data-edit-details]')) {
-            go('insuranceType');
+        if ((b = t.closest('[data-toggle]'))) {
+            const path = b.dataset.toggle;
+            setP(path, !getP(path));
+            refocus = `[data-toggle="${CSS.escape(path)}"]`;
+            render();
             return;
         }
         if ((b = t.closest('[data-radio]'))) {
@@ -1373,8 +1426,7 @@ export default function listBoat() {
             return;
         }
         if (t.closest('#save-exit') && !busy) {
-            const fullScreen = cur().id === 'done' || cur().id === 'detailsSaved';
-            leave(fullScreen ? null : 'Draft saved');
+            leave(cur().id === 'done' ? null : 'Draft saved');
         }
     });
 
@@ -1407,16 +1459,9 @@ export default function listBoat() {
             return;
         }
         if (e.target.id === 'coi-input') {
-            const f = e.target.files[0];
-            if (f) {
-                if (!['application/pdf', 'image/jpeg', 'image/png'].includes(f.type) || f.size > 10 * 1024 * 1024) {
-                    toast('Please choose a PDF, JPG or PNG up to 10 MB', 'error');
-                } else {
-                    s.commercial.coi = f.name.slice(0, 120);
-                    render();
-                }
-            }
+            const file = e.target.files[0];
             e.target.value = '';
+            if (file) uploadCertificate(file);
             return;
         }
         onField(e);

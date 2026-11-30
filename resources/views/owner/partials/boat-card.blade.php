@@ -25,6 +25,8 @@
             <p class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-navy-600"><i data-lucide="clock" class="h-4 w-4 text-brass-500"></i>Our team reviews new listings within 2 business days</p>
         @elseif ($boat->status === 'changes_requested')
             <p class="mt-2 rounded-xl bg-red-50 p-3 text-xs leading-relaxed text-red-800 ring-1 ring-red-200"><strong>Our team asked for changes:</strong> {{ $boat->review_notes ?: 'see the email we sent you.' }}</p>
+        @elseif ($boat->status === 'rejected')
+            <p class="mt-2 rounded-xl bg-red-50 p-3 text-xs leading-relaxed text-red-800 ring-1 ring-red-200"><strong>We can't list this boat:</strong> {{ $boat->review_notes ?: 'see the email we sent you.' }}</p>
         @elseif ($boat->status === 'published')
             <p class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-navy-600">
                 @if ($boat->booking_enabled)

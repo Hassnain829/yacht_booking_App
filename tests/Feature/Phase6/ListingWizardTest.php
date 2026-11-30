@@ -12,6 +12,7 @@ use App\Models\CancellationPolicy;
 use App\Models\Harbor;
 use App\Models\Media;
 use App\Models\User;
+use App\Services\ListingWizard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -65,7 +66,7 @@ class ListingWizardTest extends TestCase
         $this->assertContains([$feature->ulid, 'Bluetooth audio'], $data['options']['features']);
         $this->assertSame([['dusable', $this->harbor->listingLabel()]], $data['options']['harbors']);
         $this->assertSame(route('listing.location', $this->boat), $data['urls']['location']);
-        $this->assertNotContains('availability', $data['steps'], 'availability → submit come with 6.3');
+        $this->assertSame(ListingWizard::STEPS, $data['steps'], 'every step, availability → submit since 6.3');
         $this->assertSame([], $data['listing']['rules'], 'a new draft allows nothing until the owner picks (mockup)');
 
         auth()->logout();
@@ -88,7 +89,7 @@ class ListingWizardTest extends TestCase
         $this->step('insurance-type', ['insurance_type' => 'commercial', 'step' => 'location'])->assertOk()->assertJsonPath('data.insurance_type', 'commercial');
         $this->assertSame('commercial', $this->boat->insurance()->sole()->insurance_type);
 
-        $this->step('location', ['type' => 'Marina slip', 'harbor' => 'dusable', 'slip' => 'B-12', 'dock' => 'Pier 3', 'street' => '', 'city' => '', 'state' => '', 'zip' => ''])->assertOk();
+        $this->step('location', ['type' => 'Marina slip', 'harbor' => 'dusable', 'slip' => 'B-12', 'dock' => 'Pier 3', 'street' => '', 'city' => '', 'state' => '', 'zip' => '', 'step' => 'title'])->assertOk();
         $this->boat->refresh();
         $this->assertSame(['Marina slip', $this->harbor->id, 'DuSable Harbor', 'B-12', 'Pier 3', null, 'Chicago', 'IL', 'US'], [$this->boat->location_type, $this->boat->harbor_id, $this->boat->marina_name, $this->boat->slip_number, $this->boat->dock_pier, $this->boat->street, $this->boat->city, $this->boat->state, $this->boat->country]);
 
@@ -99,12 +100,14 @@ class ListingWizardTest extends TestCase
 
         $this->step('title', ['title' => 'Sunset-ready Sea Ray in DuSable', 'description' => 'Two decks, a swim platform and a great sound system.', 'step' => 'cancellation'])->assertOk();
         $this->step('title', ['title' => str_repeat('x', 71), 'description' => '<script>alert(1)</script>'])->assertUnprocessable()->assertJsonValidationErrors(['title', 'description']);
-        $this->step('cancellation', ['cancellation' => 'moderate'])->assertOk()->assertJsonPath('data.cancellation', 'moderate');
+        $this->step('cancellation', ['cancellation' => 'moderate', 'step' => 'rules'])->assertOk()->assertJsonPath('data.cancellation', 'moderate');
         $this->step('cancellation', ['cancellation' => 'lenient'])->assertUnprocessable();
         $this->step('rules', ['allowed' => ['Shoes', 'Alcohol', 'Swimming']])->assertOk();
         $this->assertNotContains('Alcohol', $this->boat->fresh()->rules['not_allowed']);
         $this->assertContains('Smoking', $this->boat->fresh()->rules['not_allowed']);
         $this->step('rules', ['allowed' => ['Fireworks']])->assertUnprocessable();
+        $this->step('progress', ['step' => 'features'])->assertOk();
+        $this->step('progress', ['step' => 'photos'])->assertOk();
         $this->assertEqualsCanonicalizing(['Shoes', 'Alcohol', 'Swimming'], $this->step('rules', ['allowed' => ['Shoes', 'Alcohol', 'Swimming']])->json('data.rules'));
         $this->assertSame([], $this->step('rules', ['allowed' => []])->json('data.rules'), 'nothing allowed stays nothing once saved');
 

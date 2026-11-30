@@ -10,7 +10,7 @@ use Tests\TestCase;
 
 /**
  * Phase 1.7 — admin UI kit, shell and screens. Since 3.4 the fleet, catalog, captains, users, settings and
- * audit screens are real (their own tests in Phase3/); bookings, listings, inbox and finance stay demo.
+ * audit screens are real (their own tests in Phase3/); listing reviews are real since 6.4 (Phase6/); inbox and finance stay demo.
  * Phase 2 adds: guest → login, customer/owner → 403 (2FA is the admin's choice: Settings → Security),
  * sensitive actions → password.confirm.
  */
@@ -39,8 +39,7 @@ class AdminPagesTest extends TestCase
             'cancellation policies' => ['/admin/cancellation-policies', 'Cancellation policies', 'How much guests get back'],
             'harbors' => ['/admin/harbors', 'Harbors', 'Add a harbor'],
             'add harbor' => ['/admin/harbors/create', 'Harbors', 'Boarding notes for guests'],
-            'listings' => ['/admin/listings', 'Listing reviews', 'Blue Horizon'],
-            'listing' => ['/admin/listings/01JDQ7M3K8R2V5X9C4B6N0P1TB', 'Listing reviews', 'Review checklist'],
+            'listings' => ['/admin/listings', 'Listing reviews', 'Nothing here right now.'], // real since 6.4: Phase6/AdminListingReviewTest
             'captains' => ['/admin/captains', 'Captains', 'Add a captain'],
             'add captain' => ['/admin/captains/create', 'Captains', 'Passengers allowed'],
             'users' => ['/admin/users', 'Users', 'Everyone'],

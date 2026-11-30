@@ -16,8 +16,8 @@ use App\Http\Controllers\Admin\CaptainController as AdminCaptainController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\ExperienceController as AdminExperienceController;
 use App\Http\Controllers\Admin\FinanceController as AdminFinanceController;
-use App\Http\Controllers\Admin\FleetController as AdminFleetController;
 use App\Http\Controllers\Admin\HarborController as AdminHarborController;
+use App\Http\Controllers\Admin\ListingReviewController as AdminListingReviewController;
 use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Admin\PeopleController as AdminPeopleController;
 use App\Http\Controllers\Admin\PromoCodeController as AdminPromoCodeController;
@@ -101,6 +101,7 @@ Route::post('/stripe/webhook', StripeWebhookController::class)->middleware('thro
 // Owner screens — signed-in, active, verified (PLAN §4.5). Page content is still demo data until Phase 6/7.
 // List your boat (6.1 / 6.2, like Boatsetter): the start page is public (guests log in or sign up there); "Get started"
 // makes the user an owner and creates the draft; the wizard saves each step to the owner's own draft (else 404).
+// 6.3: availability → insurance + certificate (private file) → Submit (checked again on the server → pending review).
 Route::get('/list-your-boat', [ListingController::class, 'start'])->name('list-your-boat');
 Route::middleware(['auth', 'active', 'verified', 'can:list-boats'])->prefix('list-your-boat')->name('listing.')->group(function () {
     Route::post('/', [ListingController::class, 'store'])->middleware(['throttle:listing', 'idempotent'])->name('store');
@@ -115,6 +116,16 @@ Route::middleware(['auth', 'active', 'verified', 'can:list-boats'])->prefix('lis
         Route::patch('/rules', 'rules')->middleware('throttle:listing')->name('rules');
         Route::patch('/features', 'features')->middleware('throttle:listing')->name('features');
         Route::patch('/specs', 'specs')->middleware('throttle:listing')->name('specs');
+        Route::patch('/availability', 'availability')->middleware('throttle:listing')->name('availability');
+        Route::patch('/advance', 'advance')->middleware('throttle:listing')->name('advance');
+        Route::patch('/multi', 'multi')->middleware('throttle:listing')->name('multi');
+        Route::patch('/operators', 'operators')->middleware('throttle:listing')->name('operators');
+        Route::patch('/pricing', 'pricing')->middleware('throttle:listing')->name('pricing');
+        Route::patch('/insurance-owner', 'insuranceOwner')->middleware('throttle:listing')->name('insurance-owner');
+        Route::patch('/insurance-boat', 'insuranceBoat')->middleware('throttle:listing')->name('insurance-boat');
+        Route::patch('/policy', 'policy')->middleware('throttle:listing')->name('policy');
+        Route::post('/certificate', 'certificate')->middleware('throttle:uploads')->name('certificate');
+        Route::post('/submit', 'submit')->middleware(['throttle:listing', 'idempotent'])->name('submit');
         Route::post('/photos', 'storePhotos')->middleware('throttle:uploads')->name('photos.store');
         Route::patch('/photos/{photo}', 'coverPhoto')->whereUuid('photo')->middleware('throttle:listing')->name('photos.cover');
         Route::delete('/photos/{photo}', 'removePhoto')->whereUuid('photo')->middleware('throttle:listing')->name('photos.destroy');
@@ -225,8 +236,14 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
         Route::put('/{amenity}', 'update')->middleware('throttle:admin')->name('update');
         Route::delete('/{amenity}', 'destroy')->middleware('throttle:admin-sensitive')->name('destroy');
     });
-    Route::get('/listings', [AdminFleetController::class, 'listings'])->name('listings.index');
-    Route::get('/listings/{ulid}', [AdminFleetController::class, 'listing'])->where('ulid', '[0-9A-HJKMNP-TV-Z]{26}')->name('listings.show');
+    // Listing reviews (6.4): owner listings waiting for the team — approve & publish, request changes or reject (sensitive).
+    Route::controller(AdminListingReviewController::class)->prefix('listings')->name('listings.')->where(['boat' => $ulid])->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{boat}', 'show')->name('show');
+        Route::post('/{boat}/approve', 'approve')->middleware('throttle:admin-sensitive')->name('approve');
+        Route::post('/{boat}/changes', 'requestChanges')->middleware('throttle:admin-sensitive')->name('changes');
+        Route::post('/{boat}/reject', 'reject')->middleware('throttle:admin-sensitive')->name('reject');
+    });
 
     // Catalog (3.4.2, 3.4.5; promo codes 4.8)
     $records('experiences', 'experience', AdminExperienceController::class, $slug);

@@ -2,6 +2,8 @@
 
 namespace App\Support\Demo;
 
+use App\Enums\BoatStatus;
+use App\Models\Boat;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Fluent;
@@ -178,16 +180,6 @@ class DemoAdmin
         return collect(config('demo_admin.audit'))->map(fn (array $a) => new Fluent([...$a, 'at' => $this->ago($a['hours_ago'])]));
     }
 
-    /** Owner listings waiting for review (and drafts, shown greyed). @return Collection<int, Fluent> */
-    public function listings(): Collection
-    {
-        return $this->owner->boats()->map(function (Fluent $boat) {
-            $boat->owner = 'Marcus Reed';
-
-            return $boat;
-        });
-    }
-
     /** @return Collection<int, Fluent> */
     public function complaints(): Collection
     {
@@ -209,7 +201,7 @@ class DemoAdmin
             'month_commission' => (int) round($ownerCharter * $commissionBp / 10000),
             'by_status' => collect(self::BOOKING_STATUSES)->map(fn ($s, $key) => $bookings->where('status', $key)->count())->all(),
             'actions' => [
-                ['clipboard-check', 'Listings to review', $this->listings()->where('status', 'pending')->count(), route('admin.listings.index')],
+                ['clipboard-check', 'Listings to review', Boat::query()->where('status', BoatStatus::PendingReview)->count(), route('admin.listings.index')], // real since 6.4
                 ['landmark', 'Withdrawals to approve', $this->withdrawals()->where('status', 'requested')->count(), route('admin.payouts.index')],
                 ['message-square-warning', 'Open complaints', $this->complaints()->where('is_open', true)->count(), route('admin.complaints.index')],
                 ['ship-wheel', 'Trips without a captain', $bookings->where('is_upcoming', true)->whereNull('captain')->count(), route('admin.bookings.index', ['captain' => 'none'])],
