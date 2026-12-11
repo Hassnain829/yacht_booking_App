@@ -70,3 +70,16 @@ test('the start page estimate matches the PHP EarningsEstimate (Phase6/ListingSt
     assert.equal(estimateMonthlyCents(500, null, table, 2000, 2026), 1920000);
     assert.equal(estimateMonthlyCents('', 2020, table, 2000, 2026), null);
 });
+
+test('a payout link may only lead to Stripe or back to our own site (7.1)', async () => {
+    const { isSafePayoutUrl } = await import('../../resources/js/pages/owner-payouts.js');
+    const origin = 'https://chicagoyachtbooking.com';
+    assert.equal(isSafePayoutUrl('https://connect.stripe.com/setup/e/acct_1/abc', origin), true);
+    assert.equal(isSafePayoutUrl('https://stripe.com/x', origin), true);
+    assert.equal(isSafePayoutUrl('/owner/payouts?connect=return', origin), true);
+    assert.equal(isSafePayoutUrl('http://connect.stripe.com/setup', origin), false, 'never plain http');
+    assert.equal(isSafePayoutUrl('https://connect.stripe.com.evil.example/setup', origin), false);
+    assert.equal(isSafePayoutUrl('https://evilstripe.com/', origin), false);
+    assert.equal(isSafePayoutUrl('javascript:alert(1)', origin), false);
+    assert.equal(isSafePayoutUrl(undefined, origin), false);
+});

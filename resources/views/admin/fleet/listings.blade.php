@@ -3,8 +3,9 @@
 {{-- Listing reviews (6.4): owner listings by status — waiting for review (oldest submission first), sent back for
      changes, drafts still with their owners, rejected. Published owner boats are in Admin → Boats. --}}
 @php
-    $tabs = ['pending' => 'Waiting for review', 'changes' => 'Changes requested', 'drafts' => 'Drafts', 'rejected' => 'Rejected'];
-    $tones = ['pending_review' => 'warning', 'changes_requested' => 'danger', 'rejected' => 'danger', 'draft' => 'muted'];
+    $tabs = ['pending' => 'Waiting for review', 'edits' => 'Edits to review', 'changes' => 'Changes requested', 'drafts' => 'Drafts', 'rejected' => 'Rejected'];
+    $counts['edits'] = $editsCount;
+    $tones = ['pending_review' => 'warning', 'changes_requested' => 'danger', 'rejected' => 'danger', 'draft' => 'muted', 'published' => 'success', 'paused' => 'muted'];
     $tz = config('app.display_timezone');
 @endphp
 
@@ -49,7 +50,7 @@
                 </div>
                 <div class="flex items-center gap-3">
                     <x-admin.pill :tone="$tones[$boat->status->value] ?? 'muted'">{{ $boat->status === App\Enums\BoatStatus::Draft ? 'Draft' : $boat->status->label() }}</x-admin.pill>
-                    <x-button :href="route('admin.listings.show', $boat)" :variant="$tab === 'pending' ? 'dark' : 'outline'" size="sm">{{ $tab === 'pending' ? 'Review' : 'Open' }}</x-button>
+                    <x-button :href="route('admin.listings.show', $boat)" :variant="in_array($tab, ['pending', 'edits'], true) ? 'dark' : 'outline'" size="sm">{{ in_array($tab, ['pending', 'edits'], true) ? 'Review' : 'Open' }}</x-button>
                 </div>
             </article>
         @empty

@@ -97,6 +97,12 @@ class Booking extends Model
         return $this->hasMany(Refund::class)->orderBy('id');
     }
 
+    /** What the trip earned its owner (and, from Phase 8, its captain): the ledger (7.2). @return HasMany<LedgerEntry, $this> */
+    public function ledgerEntries(): HasMany
+    {
+        return $this->hasMany(LedgerEntry::class)->orderBy('id');
+    }
+
     /** @return HasMany<Dispute, $this> */
     public function disputes(): HasMany
     {

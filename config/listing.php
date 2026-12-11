@@ -81,6 +81,17 @@ return [
 
     'liability' => ['$300,000', '$500,000', '$1,000,000', '$2,000,000+'],
 
+    // Owner add-ons (6.5, Boatsetter-style): the type list → label and icon.
+    'addon_types' => [
+        'water_toys' => ['Water toys', 'waves'],
+        'food_drinks' => ['Food & drinks', 'utensils'],
+        'decorations' => ['Decorations', 'party-popper'],
+        'fishing' => ['Fishing gear', 'fish'],
+        'photography' => ['Photography', 'camera'],
+        'comfort' => ['Comfort & extras', 'sparkles'],
+        'other' => ['Other', 'gift'],
+    ],
+
     // Mockup rules kept (PLAN §7.7).
     'rules_engine' => [
         'min_photos' => 4,

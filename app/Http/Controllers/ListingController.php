@@ -262,9 +262,9 @@ class ListingController extends Controller
     /** "Submit": checked again from the database; 422 names the steps still missing (`steps.{id}`). */
     public function submit(SubmitListingRequest $request, Boat $boat, ListingReviewService $review): JsonResponse
     {
-        $review->submit($boat, $request->user(), $request->phone());
+        $boat = $review->submit($boat, $request->user(), $request->phone());
 
-        return response()->json(['data' => ['status' => 'pending_review', 'boats' => route('owner.boats.index')]]);
+        return response()->json(['data' => ['status' => $boat->status->value, 'changes_in_review' => $boat->changes_submitted_at !== null, 'boats' => route('owner.boats.index')]]);
     }
 
     public function storePhotos(PhotosRequest $request, Boat $boat, ListingWizard $wizard): ListingResource
@@ -302,9 +302,9 @@ class ListingController extends Controller
         return new ListingResource($boat);
     }
 
-    /** One of this boat's photos (another boat's photo → 404). */
+    /** One of this boat's photos, on the site or waiting for the team (another boat's photo → 404). */
     private function photo(Boat $boat, string $uuid): Media
     {
-        return $boat->photos()->where('uuid', $uuid)->firstOrFail();
+        return $boat->photos()->where('uuid', $uuid)->first() ?? $boat->pendingPhotos()->where('uuid', $uuid)->firstOrFail();
     }
 }

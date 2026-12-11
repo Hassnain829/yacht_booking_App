@@ -17,8 +17,11 @@ use App\Models\PromoCode;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Payments\FakeGateway;
+use App\Services\Payments\FakePayoutGateway;
 use App\Services\Payments\PaymentGateway;
+use App\Services\Payments\PayoutGateway;
 use App\Services\Payments\StripeGateway;
+use App\Services\Payments\StripePayoutGateway;
 use App\Services\PublicCatalog;
 use App\View\Composers\FooterComposer;
 use App\View\Composers\HeaderComposer;
@@ -61,6 +64,21 @@ class AppServiceProvider extends ServiceProvider
             }
 
             return new FakeGateway;
+        });
+
+        // Owner payouts (PLAN 7.1): Stripe Connect Express with the same keys; the fake one only locally and in tests.
+        $this->app->singleton(PayoutGateway::class, function (): PayoutGateway {
+            if (config('payments.driver') === 'stripe') {
+                return new StripePayoutGateway(
+                    new StripeClient((string) config('payments.stripe.secret')),
+                    config('payments.stripe.connect_webhook_secret'),
+                );
+            }
+            if ($this->app->isProduction()) {
+                throw new RuntimeException('Payouts: set the Stripe keys. The fake payout gateway is for local development and tests only.');
+            }
+
+            return new FakePayoutGateway;
         });
     }
 
@@ -147,6 +165,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('cards', fn (Request $request) => Limit::perMinute(10)->by($perVisitor($request)));
         // The owner's listing wizard (6.1 / 6.2): "Get started" and each saved step.
         RateLimiter::for('listing', fn (Request $request) => Limit::perMinute(60)->by($perVisitor($request)));
+        // Owner money (Phase 7): the payout account (Stripe links, a password each time it is asked) and its status.
+        RateLimiter::for('payout-account', fn (Request $request) => Limit::perMinute(6)->by($perVisitor($request)));
+        RateLimiter::for('payout-status', fn (Request $request) => Limit::perMinute(20)->by($perVisitor($request)));
 
         // Files: uploads (listing photos, documents, complaint photos — Phases 3.4, 6, 7) and opening a private file.
         RateLimiter::for('uploads', fn (Request $request) => Limit::perMinute(30)->by($perVisitor($request)));

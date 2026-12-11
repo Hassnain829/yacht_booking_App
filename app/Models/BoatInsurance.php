@@ -47,6 +47,7 @@ class BoatInsurance extends Model
             'policy_number' => 'encrypted',
             'expires_on' => 'immutable_date',
             'certified_at' => 'immutable_datetime',
+            'reminded_at' => 'immutable_datetime',
         ];
     }
 }

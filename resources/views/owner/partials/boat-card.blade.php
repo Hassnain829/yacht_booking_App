@@ -27,6 +27,8 @@
             <p class="mt-2 rounded-xl bg-red-50 p-3 text-xs leading-relaxed text-red-800 ring-1 ring-red-200"><strong>Our team asked for changes:</strong> {{ $boat->review_notes ?: 'see the email we sent you.' }}</p>
         @elseif ($boat->status === 'rejected')
             <p class="mt-2 rounded-xl bg-red-50 p-3 text-xs leading-relaxed text-red-800 ring-1 ring-red-200"><strong>We can't list this boat:</strong> {{ $boat->review_notes ?: 'see the email we sent you.' }}</p>
+        @elseif ($boat->status === 'paused')
+            <p class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-navy-600"><i data-lucide="pause" class="h-4 w-4 text-navy-400"></i>Paused · off the site until you unpause it</p>
         @elseif ($boat->status === 'published')
             <p class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-navy-600">
                 @if ($boat->booking_enabled)
@@ -36,6 +38,9 @@
                 @endif
             </p>
         @endif
+        @if ($boat->changes_pending)
+            <p class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800"><i data-lucide="clock" class="h-4 w-4"></i>{{ $boat->changes_submitted ? 'Your changes are with our team' : 'You have changes to submit' }}</p>
+        @endif
         <div class="mt-4 flex flex-wrap items-center justify-end gap-2 sm:mt-auto sm:pt-4">
             @if ($boat->delete_url)
                 <form method="POST" action="{{ $boat->delete_url }}" data-delete-draft="{{ $boat->display_title }}">
@@ -44,7 +49,10 @@
                     <button type="submit" class="rounded-full px-4 py-2.5 text-xs font-bold text-navy-400 hover:bg-red-50 hover:text-red-600">Delete</button>
                 </form>
             @endif
-            @if ($boat->edit_url)
+            @if ($boat->manage_url)
+                <a href="{{ $boat->edit_url }}" class="rounded-full px-4 py-2.5 text-xs font-bold text-navy-600 hover:bg-navy-50 hover:text-navy-950">Edit listing</a>
+                <x-button :href="$boat->manage_url" class="uppercase tracking-wider">Manage</x-button>
+            @elseif ($boat->edit_url)
                 <x-button :href="$boat->edit_url" class="uppercase tracking-wider">{{ $boat->status === 'draft' ? 'Continue listing' : 'Edit listing' }}</x-button>
             @endif
         </div>

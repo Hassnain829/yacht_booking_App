@@ -43,7 +43,7 @@ class AddonRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:255', new PlainText],
             'icon' => ['required', 'string', Rule::in(IconNames::PICKER)],
             'price' => ['required', 'numeric', 'min:0', 'max:100000', 'decimal:0,2'],
-            'unit' => ['required', Rule::enum(AddonUnit::class)],
+            'unit' => ['required', Rule::enum(AddonUnit::class)->only([AddonUnit::Flat, AddonUnit::PerGuest])], // per hour is for owners' own add-ons (6.5)
             'max_quantity' => ['required', 'integer', 'min:1', 'max:99'],
             'is_active' => ['required', 'boolean'],
             'sort' => ['required', 'integer', 'min:0', 'max:9999'],

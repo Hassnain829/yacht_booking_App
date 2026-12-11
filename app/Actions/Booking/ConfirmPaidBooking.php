@@ -11,6 +11,7 @@ use App\Notifications\BookingConfirmed;
 use App\Notifications\NewBookingReceived;
 use App\Services\AvailabilityService;
 use App\Services\BookingService;
+use App\Services\LedgerService;
 use App\Services\Payments\SavedCards;
 use App\Services\PromoService;
 use App\Services\SettingsService;
@@ -27,7 +28,8 @@ use Illuminate\Support\Facades\Notification;
  * meanwhile, the booking stays expired, marked paid, with a note to refund it (the admin refunds it, 5.4).
  *
  * Since 5.3 the provider's processing fee and the paying card are kept on the payment, and a card the guest asked
- * to save is added to their saved cards.
+ * to save is added to their saved cards. Since 7.2 a trip on an owner's boat writes the owner's earnings to the
+ * ledger in the same transaction (LedgerService).
  */
 class ConfirmPaidBooking
 {
@@ -37,6 +39,7 @@ class ConfirmPaidBooking
         private PromoService $promos,
         private SettingsService $settings,
         private SavedCards $cards,
+        private LedgerService $ledger,
     ) {}
 
     public function handle(Payment $payment, Intent $intent): Booking
@@ -93,6 +96,7 @@ class ConfirmPaidBooking
                 if ($booking->promo_code_id && $booking->discount_cents > 0) {
                     $this->promos->redeem($booking->promoCode, $booking, $booking->discount_cents);
                 }
+                $this->ledger->recordBooking($booking); // the owner's earnings, pending until 72 h after the trip (7.2)
                 $confirmed = true;
             } else {
                 if ($booking->status === BookingStatus::Hold) {

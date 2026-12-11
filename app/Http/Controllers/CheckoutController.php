@@ -100,7 +100,9 @@ class CheckoutController extends Controller
         $booking->load(['boat.harbor', 'experience', 'items', 'promoCode']);
         $experience = $booking->experience ? $catalog->experience($booking->experience->slug) : null;
         $suggested = collect($experience?->extras ?? [])->pluck('slug')->all();
+        $yacht = $catalog->yacht($booking->boat->slug);
         $addons = $catalog->addons()
+            ->concat(collect($yacht?->own_addons ?? [])->map(fn (array $addon) => new Fluent($addon))) // the owner's own (6.5)
             ->sortBy(fn (Fluent $addon) => [in_array($addon->slug, $suggested, true) ? array_search($addon->slug, $suggested, true) : 99, $addon->name])
             ->map(fn (Fluent $addon) => new Fluent($addon->toArray() + ['suggested' => in_array($addon->slug, $suggested, true)]))
             ->values();
@@ -109,7 +111,7 @@ class CheckoutController extends Controller
 
         return view('booking.checkout', [
             'booking' => $booking,
-            'yacht' => $catalog->yacht($booking->boat->slug),
+            'yacht' => $yacht,
             'payable' => $booking->isPayable(),
             'addons' => $addons,
             'chosenAddons' => array_map(fn ($addon) => $addon->slug, $pricing->chosenAddons($booking)),

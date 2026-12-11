@@ -29,7 +29,9 @@ use Throwable;
  *
  * An approved refund goes to the provider against the payment with money left, with the refund's own idempotency
  * key (a retry never refunds twice). The money is counted on the payment and the booking once, when the provider
- * says it succeeded (its answer, or the signed webhook). Every admin decision is audit-logged.
+ * says it succeeded (its answer, or the signed webhook) — and then, for a cancelled trip on an owner's boat, the
+ * owner's share comes off their earnings in the same transaction (LedgerService, 7.2). Every admin decision is
+ * audit-logged.
  */
 class RefundService
 {
@@ -38,6 +40,7 @@ class RefundService
         private CancellationPolicyService $policy,
         private AuditService $audit,
         private SettingsService $settings,
+        private LedgerService $ledger,
     ) {}
 
     /**
@@ -229,6 +232,7 @@ class RefundService
                     'amount_refunded_cents' => $refunded,
                     'payment_status' => $refunded >= $booking->amount_paid_cents ? PaymentStatus::Refunded : PaymentStatus::PartiallyRefunded,
                 ])->save();
+                $this->ledger->recordRefund($refund, $booking); // a cancelled trip's owner gives back the same share (7.2)
             }
 
             return $refund;

@@ -34,8 +34,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'harbor_id', 'location_type', 'marina_name', 'slip_number', 'dock_pier', 'street', 'city', 'state', 'zip', 'country', 'lat', 'lng',
     'cancellation_policy_id', 'rules', 'advance_notice_minutes', 'allow_multiple_bookings', 'buffer_minutes', 'extensions_enabled',
     'renter_operated_allowed', 'captain_source', 'fishing_charter', 'fuel_policy',
-    'hourly_rate_cents', 'weekend_multiplier_bp', 'min_hours', 'durations', 'duration_prices', 'weekend_fixed_prices',
-    'cleaning_fee_cents', 'captain_rate_cents', 'crew_count',
+    'hourly_rate_cents', 'weekend_multiplier_bp', 'min_hours', 'durations', 'duration_prices', 'weekend_fixed_prices', 'pricing_mode',
+    'cleaning_fee_cents', 'captain_rate_cents', 'captain_prices', 'crew_count',
     'badge', 'is_featured', 'sort', 'rating_avg', 'reviews_count',
     'booking_enabled', 'unavailable_reason', 'wizard_step',
 ])]
@@ -71,6 +71,12 @@ class Boat extends Model implements Trashable
     }
 
     /** @return HasOne<BoatInsurance, $this> */
+    /** The owner's own add-ons for this boat (6.5), offered at its checkout. @return HasMany<Addon, $this> */
+    public function addons(): HasMany
+    {
+        return $this->hasMany(Addon::class)->orderBy('sort')->orderBy('name');
+    }
+
     public function insurance(): HasOne
     {
         return $this->hasOne(BoatInsurance::class);
@@ -135,6 +141,12 @@ class Boat extends Model implements Trashable
     public function photos(): MorphMany
     {
         return $this->morphMany(Media::class, 'model')->where('collection', 'photos')->orderBy('sort')->orderBy('id');
+    }
+
+    /** Photos an owner added to a live boat, waiting for the team (D25; never on the site). @return MorphMany<Media, $this> */
+    public function pendingPhotos(): MorphMany
+    {
+        return $this->morphMany(Media::class, 'model')->where('collection', 'photos_pending')->orderBy('sort')->orderBy('id');
     }
 
     /** Shown on the public site. @param Builder<self> $query */
@@ -224,8 +236,10 @@ class Boat extends Model implements Trashable
             'highlights' => 'array', // the boat's own selling points, shown on its page (3.7)
             'durations' => 'array',
             'duration_prices' => 'array',
+            'captain_prices' => 'array', // the owner's captain: a price per trip length (6.5)
             'weekend_fixed_prices' => 'boolean', // the weekend rate applies to the fixed prices too (4.2)
-            'pending_changes' => 'array',
+            'pending_changes' => 'array', // a live boat's edits waiting for the team (6.6), step → its saved values
+            'changes_submitted_at' => 'datetime',
             'lat' => 'decimal:6',
             'lng' => 'decimal:6',
             'rating_avg' => 'decimal:2',

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Phase4;
 
+use App\Enums\AddonUnit;
+use App\Enums\BoatOwnership;
 use App\Enums\BookingItemType;
 use App\Enums\CaptainSource;
 use App\Enums\Payee;
@@ -253,6 +255,25 @@ class QuoteServiceTest extends TestCase
         $this->boat->experiences()->updateExistingPivot($this->sunset->id, ['is_active' => true]);
         $this->sunset->forceFill(['is_active' => false])->save();
         $this->assertRefused('experience', []);
+    }
+
+    public function test_owner_captain_prices_per_length_and_owner_addons_go_to_the_owner(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $this->boat->forceFill(['ownership' => BoatOwnership::Owner, 'owner_id' => $owner->id, 'captain_source' => CaptainSource::Owner, 'captain_prices' => [3 => 30000]])->save();
+        $jetSki = Addon::factory()->create(['boat_id' => $this->boat->id, 'unit' => AddonUnit::PerHour, 'price_cents' => 15000, 'max_quantity' => 2]);
+        $platform = Addon::factory()->create(['unit' => AddonUnit::PerGuest, 'price_cents' => 1000, 'max_quantity' => 1]);
+
+        $quote = $this->quote(['addons' => [$jetSki, $platform]]);
+        $amounts = $this->amounts($quote);
+        $this->assertSame(30000, $amounts['captain'], "the owner captain's price for 3 hours, not $85 × 3");
+        $this->assertSame(30000, $amounts['addon-'.$jetSki->slug], '$150 an hour, charged for at most 2 hours');
+        $this->assertSame(6000, $amounts['addon-'.$platform->slug], "a platform add-on per guest isn't capped (6 guests)");
+        $this->assertSame(['owner', 'owner', 'platform'], [$this->payees($quote)['captain'], $this->payees($quote)['addon-'.$jetSki->slug], $this->payees($quote)['addon-'.$platform->slug]]);
+        $this->assertSame(34000, $this->amounts($this->quote(['hours' => 4]))['captain'], 'no price for 4 hours: $85 × 4');
+
+        $otherBoats = Addon::factory()->create(['boat_id' => Boat::factory()->create()->id]);
+        $this->assertRefused('addons', ['addons' => [$otherBoats]]);
     }
 
     /** @param  array<string, mixed>  $overrides */

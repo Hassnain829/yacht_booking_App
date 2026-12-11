@@ -6,6 +6,7 @@ use App\Enums\BoatOwnership;
 use App\Enums\BoatStatus;
 use App\Models\Boat;
 use App\Models\User;
+use App\Services\ListingWizard;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -39,11 +40,23 @@ class BoatPolicy extends ManagedRecordPolicy
             : Response::denyAsNotFound();
     }
 
-    /** Change it in the wizard: the owner's own listing, still a draft or sent back for changes. */
+    /**
+     * Change it in the wizard: the owner's own listing — a draft, one sent back for changes, or a live one (6.6: its
+     * price, specs, location and insurance edits wait for the team; ListingWizard::GATED). Not while it is in review,
+     * rejected or hidden by the team.
+     */
     public function editListing(User $user, Boat $boat): Response
     {
         $own = $this->ownListing($user, $boat);
 
-        return $own->allowed() && in_array($boat->status, self::EDITABLE, true) ? Response::allow() : Response::denyAsNotFound();
+        return $own->allowed() && (in_array($boat->status, self::EDITABLE, true) || ListingWizard::isLive($boat)) ? Response::allow() : Response::denyAsNotFound();
+    }
+
+    /** Manage a boat (6.5): calendar, availability, pricing, add-ons, pause — the owner's own live boat only. */
+    public function manageListing(User $user, Boat $boat): Response
+    {
+        $own = $this->ownListing($user, $boat);
+
+        return $own->allowed() && ListingWizard::isLive($boat) ? Response::allow() : Response::denyAsNotFound();
     }
 }

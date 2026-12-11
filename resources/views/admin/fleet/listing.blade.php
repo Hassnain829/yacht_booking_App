@@ -57,6 +57,60 @@
         </div>
     @endif
 
+    @if ($staged)
+        <section class="mt-6 rounded-2xl bg-white p-5 shadow-xs ring-2 ring-amber-300 sm:p-6">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h2 class="text-lg font-extrabold text-navy-950">Changes waiting for review</h2>
+                    <p class="mt-1 text-sm text-navy-500">{{ $boat->changes_submitted_at ? 'Sent '.$boat->changes_submitted_at->setTimezone($tz)->format('M j, Y g:i A').'. ' : 'Not sent by the owner yet. ' }}Guests see the current details until you approve.</p>
+                </div>
+                @if ($boat->changes_submitted_at)
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" data-open-modal="edits-decline" class="inline-flex items-center justify-center gap-2 rounded-full border border-red-200 px-5 py-2.5 text-sm font-bold text-red-700 transition hover:border-red-600 hover:bg-red-600 hover:text-white">Decline</button>
+                        <x-button variant="primary" size="sm" data-open-modal="edits-approve" icon-left="check">Approve changes</x-button>
+                    </div>
+                @endif
+            </div>
+            <div class="mt-5 space-y-5">
+                @foreach ($staged as $change)
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-wider text-navy-400">{{ $change['label'] }}</p>
+                        <div class="no-scrollbar relative mt-2 overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead class="text-[11px] uppercase tracking-wider text-navy-400"><tr><th scope="col" class="pb-1 font-bold">Field</th><th scope="col" class="pb-1 font-bold">Now</th><th scope="col" class="pb-1 font-bold">Asked for</th></tr></thead>
+                                <tbody class="divide-y divide-navy-100">
+                                    @forelse ($change['rows'] as [$field, $now, $asked])
+                                        <tr><td class="py-2 pr-3 text-navy-500">{{ $field }}</td><td class="py-2 pr-3 text-navy-700">{{ $now !== '' ? $now : '—' }}</td><td class="py-2 font-semibold text-navy-950">{{ $asked !== '' ? $asked : '—' }}</td></tr>
+                                    @empty
+                                        <tr><td colspan="3" class="py-2 text-navy-500">Saved again with the same values.</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                        @if ($change['file'])
+                            <a href="{{ route('files.show', $change['file']) }}" target="_blank" rel="noopener" class="mt-2 inline-flex items-center gap-2 text-sm font-bold text-brass-600 hover:text-brass-700"><i data-lucide="file-check" class="h-4 w-4"></i>Open the new certificate</a>
+                        @endif
+                        @if (! empty($change['photos']))
+                            @foreach ([['added', 'New photos', 'ring-emerald-400'], ['removed', 'To remove', 'ring-red-400'], ['cover', 'New cover', 'ring-brass-400']] as [$key, $heading, $ring])
+                                @php($list = $key === 'cover' ? array_filter([$change['photos']['cover']]) : $change['photos'][$key])
+                                @if ($list)
+                                    <p class="mt-3 text-xs font-bold text-navy-500">{{ $heading }}</p>
+                                    <div class="mt-1.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+                                        @foreach ($list as $photo)
+                                            <a href="{{ $photo->url() }}" target="_blank" rel="noopener" class="block overflow-hidden rounded-lg ring-2 {{ $ring }}">
+                                                <img src="{{ $photo->url('thumb') }}" alt="{{ $heading }}" class="aspect-[4/3] w-full object-cover @if ($key === 'removed') opacity-60 @endif" loading="lazy">
+                                            </a>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            @endforeach
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     <div class="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div class="min-w-0 space-y-6">
             <x-admin.card title="Photos">
@@ -219,6 +273,21 @@
             </x-admin.card>
         </div>
     </div>
+
+    @if ($staged && $boat->changes_submitted_at)
+        @push('modals')
+            <x-admin.modal id="edits-approve" title="Approve the changes" :open="$reopen('edits-approve')">
+                <x-admin.sensitive-form id="edits-approve" :action="route('admin.listings.edits.approve', $boat)" submit="Approve changes">
+                    <p class="text-sm text-navy-600">The owner's changes go live at once{{ collect($staged)->pluck('step')->intersect(['policy', 'certificate'])->isNotEmpty() ? ', the new insurance is marked checked and bookings turn back on if they were off for an expired policy' : '' }}. The owner gets an email.</p>
+                </x-admin.sensitive-form>
+            </x-admin.modal>
+            <x-admin.modal id="edits-decline" title="Decline the changes" :open="$reopen('edits-decline')">
+                <x-admin.sensitive-form id="edits-decline" :action="route('admin.listings.edits.decline', $boat)" submit="Decline changes" danger>
+                    <x-form.textarea name="note" id="edits-decline-note" label="Why (sent to the owner)" rows="4" required maxlength="2000" :value="old('dialog') === 'edits-decline' ? old('note') : null" :error="$dialogError('edits-decline', 'note')" />
+                </x-admin.sensitive-form>
+            </x-admin.modal>
+        @endpush
+    @endif
 
     @if ($pending)
         @push('modals')

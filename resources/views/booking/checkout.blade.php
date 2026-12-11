@@ -109,7 +109,7 @@
                                             <span class="mt-1 inline-block rounded-md bg-brass-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brass-800">Suggested for {{ $booking->experience->name }}</span>
                                         @endif
                                         <span class="mt-0.5 block text-xs text-navy-500">{{ $addon->description }}</span>
-                                        <span class="mt-1.5 block text-sm font-extrabold text-navy-950">{{ money($addon->price_cents, 'never') }}<span class="text-[11px] font-semibold text-navy-400">{{ $addon->unit === 'per_guest' ? ' per guest' : ' per trip' }}</span></span>
+                                        <span class="mt-1.5 block text-sm font-extrabold text-navy-950">{{ money($addon->price_cents, 'never') }}<span class="text-[11px] font-semibold text-navy-400">{{ match ($addon->unit) { 'per_guest' => ' per guest', 'per_hour' => ' per hour', default => ' per trip' } }}</span></span>
                                     </span>
                                     <span class="grid h-6 w-6 shrink-0 place-items-center rounded-md text-transparent ring-2 ring-navy-200 group-has-[:checked]:bg-navy-950 group-has-[:checked]:text-white group-has-[:checked]:ring-navy-950"><i data-lucide="check" class="h-4 w-4"></i></span>
                                 </label>

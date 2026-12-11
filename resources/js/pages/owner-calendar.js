@@ -1,11 +1,12 @@
 /**
- * Owner calendar: month grid with trips and blocked days, plus a day panel to block / unblock.
- * PHASE 1 DEMO: blocks the owner adds or removes are kept in this browser (localStorage).
- * Phase 3: POST/DELETE /owner/boats/{ulid}/blocks (BoatPolicy, FormRequest, named rate limiter).
+ * Owner calendar (PLAN 6.5): month grid with the boat's trips and blocked days, plus a day panel to block / unblock.
+ * Blocks are saved on the server (POST / DELETE /owner/boats/{ulid}/blocks — the owner's own live boat, a day without
+ * a trip); the team's blocks (maintenance, weather) show but can't be removed here.
  */
 import { html, setHtml, trusted, safeUrl } from '../lib/dom.js';
 import { renderIcons } from '../lib/icons.js';
 import { toast } from '../lib/toast.js';
+import { http, HttpError } from '../lib/http.js';
 import { formatDate, formatTime, parseIsoDate } from '../lib/dates.js';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -18,35 +19,10 @@ export default function ownerCalendar() {
     const data = JSON.parse(root.dataset.calendar);
     const monthEl = root.querySelector('[data-cal-month]');
     const dayEl = root.querySelector('[data-cal-day]');
-    const storageKey = `cyb_blocks_${data.boat}`;
-
-    /* ---------------- Blocks = server blocks + local changes (demo) ---------------- */
-    const loadLocal = () => {
-        try {
-            const v = JSON.parse(localStorage.getItem(storageKey) ?? '{}');
-            return {
-                added: v && typeof v.added === 'object' && !Array.isArray(v.added) ? v.added : {},
-                removed: Array.isArray(v?.removed) ? v.removed.filter((d) => typeof d === 'string') : [],
-            };
-        } catch {
-            return { added: {}, removed: [] };
-        }
-    };
-    let local = loadLocal();
-    const saveLocal = () => {
-        try {
-            localStorage.setItem(storageKey, JSON.stringify(local));
-        } catch {
-            /* storage disabled */
-        }
-    };
-    const blocks = () => {
-        const map = new Map(data.blocks.filter((b) => !local.removed.includes(b.date)).map((b) => [b.date, b.reason]));
-        for (const [date, reason] of Object.entries(local.added)) {
-            if (/^\d{4}-\d{2}-\d{2}$/.test(date) && typeof reason === 'string') map.set(date, reason.slice(0, 60));
-        }
-        return map;
-    };
+    /* ---------------- Blocks: date → { id, reason, removable } (from the server) ---------------- */
+    const blocked = new Map(data.blocks.map((b) => [b.date, b]));
+    const blocks = () => blocked;
+    let busy = false;
 
     const trips = new Map();
     for (const trip of data.bookings) {
@@ -110,20 +86,22 @@ export default function ownerCalendar() {
     /* ---------------- Day panel ---------------- */
     function renderDay() {
         const dayTrips = trips.get(selected) ?? [];
-        const reason = blocks().get(selected);
+        const block = blocks().get(selected);
         const isPast = selected < data.today;
         let action;
         if (isPast) {
             action = trusted('<p class="mt-5 text-sm text-navy-400">This date has passed.</p>');
         } else if (dayTrips.length) {
             action = trusted('<p class="mt-5 rounded-2xl bg-navy-50 p-4 text-xs leading-relaxed text-navy-600">This day has a trip, so it can\'t be blocked. To cancel a confirmed trip, contact our team — the guest gets a full refund.</p>');
-        } else if (reason !== undefined) {
+        } else if (block !== undefined) {
             action = html`
                 <div class="mt-5 rounded-2xl bg-navy-100/70 p-4">
                     <p class="text-xs font-bold uppercase tracking-[0.18em] text-navy-500">Blocked</p>
-                    <p class="mt-1 text-sm font-semibold text-navy-900">${reason || 'No reason given'}</p>
+                    <p class="mt-1 text-sm font-semibold text-navy-900">${block.reason || 'No reason given'}</p>
                 </div>
-                <button type="button" data-unblock class="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full border border-navy-200 px-6 py-3 text-sm font-bold text-navy-900 transition hover:border-navy-950 hover:bg-navy-950 hover:text-white"><i data-lucide="calendar-check" class="h-4 w-4"></i>Unblock this day</button>`;
+                ${block.removable
+                    ? html`<button type="button" data-unblock class="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full border border-navy-200 px-6 py-3 text-sm font-bold text-navy-900 transition hover:border-navy-950 hover:bg-navy-950 hover:text-white"><i data-lucide="calendar-check" class="h-4 w-4"></i>Unblock this day</button>`
+                    : trusted('<p class="mt-3 text-xs text-navy-500">Our team blocked this day. Contact us to change it.</p>')}`;
         } else {
             action = html`
                 <form class="mt-5" data-block-form novalidate>
@@ -171,31 +149,41 @@ export default function ownerCalendar() {
             renderMonth();
             return;
         }
-        if (t?.closest('[data-unblock]')) {
-            delete local.added[selected];
-            if (data.blocks.some((b) => b.date === selected) && !local.removed.includes(selected)) local.removed.push(selected);
-            saveLocal();
-            render();
-            toast('Day unblocked (saved on this device — demo)');
+        if (t?.closest('[data-unblock]') && !busy) {
+            const block = blocked.get(selected);
+            if (!block) return;
+            const day = selected;
+            busy = true;
+            http.delete(data.urls.unblock.replace('0'.repeat(26), encodeURIComponent(block.id)))
+                .then(() => {
+                    blocked.delete(day);
+                    toast('Day unblocked');
+                })
+                .catch((error) => toast(error instanceof HttpError ? error.message : 'Something went wrong. Please try again.', 'error'))
+                .finally(() => {
+                    busy = false;
+                    render();
+                });
         }
     });
 
     root.addEventListener('submit', (event) => {
         if (!event.target.matches('[data-block-form]')) return;
         event.preventDefault();
+        if (busy) return;
+        const day = selected;
         const reason = event.target.querySelector('#block-reason').value.trim().slice(0, 60);
-        local.added[selected] = reason;
-        local.removed = local.removed.filter((d) => d !== selected);
-        saveLocal();
-        render();
-        toast('Day blocked (saved on this device — demo)');
-    });
-
-    window.addEventListener('storage', (event) => {
-        if (event.key === storageKey) {
-            local = loadLocal();
-            render();
-        }
+        busy = true;
+        http.post(data.urls.block, { date: day, reason })
+            .then(({ data: block }) => {
+                blocked.set(day, block);
+                toast('Day blocked');
+            })
+            .catch((error) => toast(error instanceof HttpError ? (Object.values(error.errors ?? {})[0]?.[0] ?? error.message) : 'Something went wrong. Please try again.', 'error'))
+            .finally(() => {
+                busy = false;
+                render();
+            });
     });
 
     render();

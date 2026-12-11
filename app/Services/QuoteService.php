@@ -103,20 +103,23 @@ class QuoteService
             $fixedPrice !== null ? 1 : $hours, $fixedPrice ?? $rate, $charter, $ownerBoat ? Payee::Owner : Payee::Platform,
         )];
 
+        // The captain: the rate × hours, or — when the owner supplies the captain — the owner's price for this
+        // length if they set one (6.5, Boatsetter-style).
         $captainRate = (int) $boat->captain_rate_cents;
-        $captain = $captainRate * $hours;
+        $captainPrice = $ownerCaptains ? $this->lengthPrice($boat->captain_prices, $hours) : null;
+        $captain = $captainPrice ?? $captainRate * $hours;
         if ($captain > 0) {
             $lines[] = new QuoteLine(
                 BookingItemType::Captain, 'captain', $boat->crew_count > 1 ? "Captain & crew ({$boat->crew_count})" : 'Licensed USCG captain',
-                Money::format($captainRate).'/hr × '.$hours.' '.Str::plural('hr', $hours).' · included',
-                $hours, $captainRate, $captain, $ownerCaptains ? Payee::Owner : Payee::Platform,
+                ($captainPrice !== null ? "Price for {$hours} ".Str::plural('hr', $hours) : Money::format($captainRate).'/hr × '.$hours.' '.Str::plural('hr', $hours)).' · included',
+                $captainPrice !== null ? 1 : $hours, $captainPrice ?? $captainRate, $captain, $ownerCaptains ? Payee::Owner : Payee::Platform,
             );
         }
 
         // The experience itself is free and adds nothing; add-ons (its suggested extras too) only when the guest
-        // picked them (user decisions 2026-11-25).
+        // picked them (user decisions 2026-11-25). An owner's own add-on is paid to the owner (6.5).
         foreach ($this->uniqueAddons($request->addons) as $addon) {
-            $lines[] = $this->addonLine($addon, $guests);
+            $lines[] = $this->addonLine($addon, $guests, $hours);
         }
 
         $cleaning = (int) $boat->cleaning_fee_cents;
@@ -168,6 +171,7 @@ class QuoteService
                 'fixed_price_cents' => $fixedPrice,
                 'weekend_fixed_prices' => (bool) $boat->weekend_fixed_prices,
                 'captain_rate_cents' => $captainRate,
+                'captain_price_cents' => $captainPrice,
                 'crew_count' => (int) $boat->crew_count,
                 'cleaning_fee_cents' => $cleaning,
                 'tax_rate_bp' => $taxRateBp,
@@ -202,7 +206,7 @@ class QuoteService
         }
 
         foreach ($request->addons as $addon) {
-            if (! $addon instanceof Addon || ! $addon->is_active || $addon->trashed()) {
+            if (! $addon instanceof Addon || ! $addon->is_active || $addon->trashed() || ($addon->boat_id !== null && $addon->boat_id !== $request->boat->getKey())) {
                 throw QuoteException::on('addons', 'One of the add-ons is no longer offered. Remove it and try again.');
             }
         }
@@ -215,19 +219,35 @@ class QuoteService
     /** The boat's fixed price for this length (cents), if the owner or admin set one. */
     private function fixedPrice(Boat $boat, int $hours): ?int
     {
-        $price = ($boat->duration_prices ?? [])[$hours] ?? null; // JSON keys "3" come back as int 3
+        return $this->lengthPrice($boat->duration_prices, $hours);
+    }
+
+    /** @param  array<int|string, int|string>|null  $prices  hours → cents (JSON keys "3" come back as int 3) */
+    private function lengthPrice(?array $prices, int $hours): ?int
+    {
+        $price = ($prices ?? [])[$hours] ?? null;
 
         return $price === null ? null : (int) $price;
     }
 
-    /** A flat add-on once, a per-guest one × guests. */
-    private function addonLine(Addon $addon, int $guests): QuoteLine
+    /**
+     * A flat add-on once, a per-guest one × guests, a per-hour one × hours. An owner's add-on counts at most its
+     * max quantity (e.g. "jet ski, up to 2 hours") and is paid to the owner (6.5).
+     */
+    private function addonLine(Addon $addon, int $guests, int $hours): QuoteLine
     {
-        $perGuest = $addon->unit === AddonUnit::PerGuest;
-        $quantity = $perGuest ? $guests : 1;
-        $description = $perGuest ? Money::format($addon->price_cents).' × '.$guests.' '.Str::plural('guest', $guests) : 'Add-on';
+        [$quantity, $per] = match ($addon->unit) {
+            AddonUnit::PerGuest => [$guests, Str::plural('guest', $guests)],
+            AddonUnit::PerHour => [$hours, Str::plural('hr', $hours)],
+            default => [1, null],
+        };
+        if ($addon->isOwners() && $per !== null) {
+            $quantity = min($quantity, max(1, (int) $addon->max_quantity));
+            $per = $addon->unit === AddonUnit::PerGuest ? Str::plural('guest', $quantity) : Str::plural('hr', $quantity);
+        }
+        $description = $per !== null ? Money::format($addon->price_cents).' × '.$quantity.' '.$per : 'Add-on';
 
-        return new QuoteLine(BookingItemType::Addon, 'addon-'.$addon->slug, $addon->name, $description, $quantity, (int) $addon->price_cents, $addon->price_cents * $quantity, Payee::Platform, $addon->getKey());
+        return new QuoteLine(BookingItemType::Addon, 'addon-'.$addon->slug, $addon->name, $description, $quantity, (int) $addon->price_cents, $addon->price_cents * $quantity, $addon->isOwners() ? Payee::Owner : Payee::Platform, $addon->getKey());
     }
 
     /**

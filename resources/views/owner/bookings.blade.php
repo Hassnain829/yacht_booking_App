@@ -55,7 +55,7 @@
                                 {{ $booking->captain ? 'Captain: '.$booking->captain : 'Captain to be assigned by our team' }}
                             </p>
                         @else
-                            <p class="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-navy-500"><i data-lucide="undo-2" class="h-4 w-4 text-navy-400"></i>Cancelled by the guest · fully refunded</p>
+                            <p class="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-navy-500"><i data-lucide="undo-2" class="h-4 w-4 text-navy-400"></i>{{ $booking->cancelled_by === 'customer' ? 'Cancelled by the guest' : 'Cancelled by our team' }} · refunded to the guest</p>
                         @endif
                     </div>
 

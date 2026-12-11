@@ -6,8 +6,11 @@
     'mainClass' => 'min-h-screen pb-24 pt-28',
 ])
 
+@use('App\Enums\ConnectStatus')
+
 @php
     $account = $profile->payout_account;
+    $status = $profile->connect_status;
     $paused = $profile->payouts_paused;
     $min = $money['min_withdrawal_cents'];
     $checks = [
@@ -22,6 +25,22 @@
     ];
 @endphp
 
+@if ($profile->two_factor)
+    @push('modals')
+        <dialog id="payout-dialog" aria-labelledby="payout-dialog-title" class="m-auto w-[calc(100%-2rem)] max-w-lg rounded-3xl bg-white p-0 text-navy-900 shadow-2xl backdrop:bg-navy-950/60">
+            <form class="p-6 md:p-8" novalidate data-payout-form>
+                <h2 id="payout-dialog-title" class="font-display text-3xl text-navy-950">Confirm it's you</h2>
+                <p class="mt-3 text-sm leading-relaxed text-navy-600">{{ $account ? 'Stripe opens your payout dashboard without asking you to log in.' : 'Your payout account decides where your earnings go.' }} Enter your password to continue to Stripe.</p>
+                <x-form.password name="password" id="f-payout-password" label="Your password" autocomplete="current-password" maxlength="128" class="mt-5" />
+                <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                    <x-button type="button" variant="outline" data-close-dialog>Cancel</x-button>
+                    <x-button type="submit" variant="dark" icon="arrow-right">Continue to Stripe</x-button>
+                </div>
+            </form>
+        </dialog>
+    @endpush
+@endif
+
 @section('content')
     <x-owner.shell active="payouts" heading="Payouts" intro="Withdraw your available earnings to your bank account. Every withdrawal is reviewed by our team.">
         @if ($paused)
@@ -31,7 +50,7 @@
             </div>
         @endif
 
-        <div class="mt-10 grid items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div class="mt-10 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
             <section class="rounded-3xl bg-white p-6 shadow-card ring-1 ring-navy-100 md:p-8" aria-labelledby="withdraw-title">
                 <h2 id="withdraw-title" class="text-lg font-extrabold text-navy-950">Request a withdrawal</h2>
                 <div class="mt-5 rounded-2xl bg-navy-950 p-5 text-white">
@@ -56,22 +75,37 @@
             </section>
 
             <div class="space-y-6">
-                <section id="payout-method" class="scroll-mt-28 rounded-3xl bg-white p-6 shadow-xs ring-1 ring-navy-100 md:p-7" aria-labelledby="method-title">
+                <section id="payout-method" class="scroll-mt-28 rounded-3xl bg-white p-6 shadow-xs ring-1 ring-navy-100 md:p-7" aria-labelledby="method-title"
+                         data-payouts="{{ json_encode(['start' => $connect['start'], 'dashboard' => $connect['dashboard'], 'refresh' => $connect['refresh'], 'returning' => $connect['returning'], 'password' => $connect['password'], 'connected' => (bool) $account]) }}">
                     <h2 id="method-title" class="text-lg font-extrabold text-navy-950">Payout method</h2>
+                    @if ($connect['returning'] && ! $account)
+                        <p class="mt-3 flex items-center gap-2 text-sm text-navy-600" data-payout-checking role="status"><i data-lucide="loader" class="h-4 w-4 animate-spin text-brass-500"></i>Checking your account with Stripe…</p>
+                    @endif
                     @if ($account)
                         <div class="mt-4 flex items-center gap-4 rounded-2xl bg-navy-50/70 p-4">
                             <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-navy-950 text-brass-300"><i data-lucide="landmark" class="h-5 w-5"></i></span>
                             <div class="min-w-0 flex-1">
-                                <p class="font-bold text-navy-950">{{ $account->bank }} •••• {{ $account->last4 }}</p>
+                                <p class="break-words font-bold text-navy-950" data-payout-bank>{{ $account->bank }} <span class="whitespace-nowrap">•••• {{ $account->last4 }}</span></p>
                                 <p class="text-xs text-navy-500">Connected with Stripe · {{ $account->connected_at->format('M Y') }}</p>
                             </div>
                             <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">Active</span>
                         </div>
-                        <button type="button" data-soon class="mt-4 text-sm font-bold text-brass-600 hover:text-brass-700">Manage on Stripe</button>
+                        <button type="button" data-payout-link="dashboard" class="mt-4 text-sm font-bold text-brass-600 hover:text-brass-700">Manage on Stripe</button>
+                        <p class="mt-1 text-xs text-navy-400">Change your bank account, see payouts and download your 1099 tax forms.</p>
+                    @elseif (! $profile->two_factor)
+                        <p class="mt-2 text-sm text-navy-500">Turn on two-factor login first. It keeps anyone else from pointing your payouts to their bank.</p>
+                        <x-button :href="route('account.two-factor')" variant="dark" class="mt-4" icon="arrow-right">Turn on two-factor login</x-button>
+                    @elseif ($status === ConnectStatus::Restricted)
+                        <p class="mt-2 text-sm text-navy-500">Stripe needs a few more details before it can pay you. It takes a few minutes.</p>
+                        <x-button variant="dark" class="mt-4" data-payout-link="start" icon="arrow-right">Finish on Stripe</x-button>
+                    @elseif ($status === ConnectStatus::Pending)
+                        <p class="mt-2 text-sm text-navy-500">You started setting up payouts. Finish Stripe's form to receive your earnings — Stripe may also take a moment to check your details.</p>
+                        <x-button variant="dark" class="mt-4" data-payout-link="start" icon="arrow-right">Continue setup</x-button>
                     @else
                         <p class="mt-2 text-sm text-navy-500">Connect a bank account through Stripe to receive your earnings. It takes about 5 minutes.</p>
-                        <x-button variant="dark" class="mt-4" data-soon icon="arrow-right">Connect payouts</x-button>
+                        <x-button variant="dark" class="mt-4" data-payout-link="start" icon="arrow-right">Connect payouts</x-button>
                     @endif
+                    <p class="mt-3 hidden text-sm font-semibold text-red-600" data-payout-error role="alert"></p>
                 </section>
 
                 <section class="rounded-3xl bg-white p-6 shadow-xs ring-1 ring-navy-100 md:p-7" aria-labelledby="checks-title">

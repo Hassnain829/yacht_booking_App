@@ -8,7 +8,10 @@ use App\Models\Experience;
 use App\Models\OwnerProfile;
 use App\Models\User;
 use App\Notifications\ListingApproved;
+use App\Notifications\ListingChangesApproved;
+use App\Notifications\ListingChangesDeclined;
 use App\Notifications\ListingChangesRequested;
+use App\Notifications\ListingChangesSubmitted;
 use App\Notifications\ListingRejected;
 use App\Notifications\ListingSubmitted;
 use App\Notifications\NewListingSubmitted;
@@ -27,14 +30,24 @@ use Illuminate\Validation\ValidationException;
  * Submitting checks the whole listing again from the database (ListingChecklist), whatever the browser said, and the
  * wizard must have been walked in order (wizard_step = review). Approving checks it once more (insurance may have
  * expired since) and the admin confirms the price, captain rate, commission, experiences and the address (slug).
+ *
+ * A live boat (6.6): the owner's price / specs / location / insurance edits wait in `pending_changes`
+ * (ListingWizard::GATED); submitting sends them to the team (changes_submitted_at), who approve (applied) or decline
+ * them. The owner pauses / unpauses their own live boat here too (published ⇄ paused).
  */
 class ListingReviewService
 {
-    public function __construct(private AuditService $audit, private SettingsService $settings) {}
+    /** Set on a boat when the nightly insurance check turns its bookings off (InsuranceCheck). */
+    public const INSURANCE_EXPIRED = 'Insurance expired: waiting for the owner\'s new policy.';
+
+    public function __construct(private AuditService $audit, private SettingsService $settings, private ListingWizard $wizard) {}
 
     /** @throws ValidationException when something is missing (keyed `steps.{step}`, so the wizard can open it) */
     public function submit(Boat $boat, User $owner, string $phone): Boat
     {
+        if (ListingWizard::isLive($boat)) {
+            return $this->submitChanges($boat, $owner, $phone);
+        }
         $boat = DB::transaction(function () use ($boat, $owner, $phone) {
             $boat = $this->locked($boat, [BoatStatus::Draft, BoatStatus::ChangesRequested], 'This listing was already sent to our team.');
             if ($owner->phone !== $phone) {
@@ -136,6 +149,86 @@ class ListingReviewService
     }
 
     /**
+     * A live boat's edits: those that need the team (pending_changes) go to them; the rest are live already.
+     */
+    public function submitChanges(Boat $boat, User $owner, ?string $phone = null): Boat
+    {
+        $boat = DB::transaction(function () use ($boat, $owner, $phone) {
+            $boat = $this->locked($boat, ListingWizard::LIVE, 'This boat can\'t be changed right now.');
+            if ($phone !== null && $owner->phone !== $phone) {
+                $owner->forceFill(['phone' => $phone])->save();
+            }
+            if (empty($boat->pending_changes)) {
+                return $boat;
+            }
+            $boat->forceFill(['changes_submitted_at' => now()])->save();
+            $this->audit->record('listing.changes_submitted', $boat, [], ['steps' => array_keys($boat->pending_changes)], null, $owner);
+
+            return $boat;
+        });
+        if ($boat->changes_submitted_at !== null && $boat->wasChanged('changes_submitted_at')) {
+            DB::afterCommit(fn () => $this->notifyBusiness(new ListingChangesSubmitted($boat)));
+        }
+
+        return $boat;
+    }
+
+    /** The team approves a live boat's waiting edits: they are applied, and a renewed policy turns bookings back on. */
+    public function approveChanges(Boat $boat, User $admin, string $reason): Boat
+    {
+        $boat = DB::transaction(function () use ($boat, $admin, $reason) {
+            $boat = $this->locked($boat, ListingWizard::LIVE, 'This boat can\'t be changed right now.', 'sensitive');
+            if (empty($boat->pending_changes)) {
+                throw ValidationException::withMessages(['action' => 'There are no changes waiting for review.'])->errorBag('sensitive');
+            }
+            $steps = $this->wizard->applyStaged($boat);
+            $boat->refresh();
+            if (array_intersect($steps, ['policy', 'certificate', 'insuranceType']) !== [] && $boat->insurance !== null) {
+                $boat->insurance->forceFill(['status' => 'verified', 'reminded_at' => null])->save();
+                if (! $boat->booking_enabled && $boat->unavailable_reason === self::INSURANCE_EXPIRED && $boat->insurance->expires_on?->isFuture()) {
+                    $boat->forceFill(['booking_enabled' => true, 'unavailable_reason' => null])->save();
+                }
+            }
+            $this->audit->record('listing.changes_approved', $boat, [], ['steps' => $steps], $reason, $admin);
+            PublicCatalog::flushAfterCommit();
+
+            return $boat;
+        });
+        DB::afterCommit(fn () => $boat->owner?->notify(new ListingChangesApproved($boat)));
+
+        return $boat;
+    }
+
+    /** The team declines a live boat's waiting edits (the owner is told why); the boat stays as it was. */
+    public function declineChanges(Boat $boat, User $admin, string $note, string $reason): Boat
+    {
+        $boat = DB::transaction(function () use ($boat, $admin, $reason) {
+            $boat = $this->locked($boat, ListingWizard::LIVE, 'This boat can\'t be changed right now.', 'sensitive');
+            if (empty($boat->pending_changes)) {
+                throw ValidationException::withMessages(['action' => 'There are no changes waiting for review.'])->errorBag('sensitive');
+            }
+            $steps = array_keys($boat->pending_changes);
+            $this->wizard->discardStaged($boat);
+            $this->audit->record('listing.changes_declined', $boat, ['steps' => $steps], [], $reason, $admin);
+
+            return $boat;
+        });
+        DB::afterCommit(fn () => $boat->owner?->notify(new ListingChangesDeclined($boat, $note)));
+
+        return $boat;
+    }
+
+    /** The owner takes their live boat off the site for a while (paused), or puts it back (published). */
+    public function setPaused(Boat $boat, User $owner, bool $paused): Boat
+    {
+        return DB::transaction(function () use ($boat, $owner, $paused) {
+            $boat = $this->locked($boat, [$paused ? BoatStatus::Published : BoatStatus::Paused], $paused ? 'Only a boat on the site can be paused.' : 'Only a paused boat can go back on the site.');
+
+            return $this->move($boat, $paused ? BoatStatus::Paused : BoatStatus::Published, $paused ? 'listing.paused' : 'listing.unpaused', $owner, null);
+        });
+    }
+
+    /**
      * The boat again, row-locked (two admins or a double click can't both act), if it is one of `$from`.
      *
      * @param  list<BoatStatus>  $from
@@ -164,7 +257,7 @@ class ListingReviewService
         return $boat;
     }
 
-    private function notifyBusiness(NewListingSubmitted $notification): void
+    private function notifyBusiness(NewListingSubmitted|ListingChangesSubmitted $notification): void
     {
         $business = (string) ($this->settings->all()['business_email'] ?? '');
         if ($business !== '') {

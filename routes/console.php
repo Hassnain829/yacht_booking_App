@@ -22,5 +22,8 @@ Schedule::command('bookings:expire-holds')->everyMinute()->withoutOverlapping();
 // emailed to the business. 3:30 AM Chicago time, when nobody is booking.
 Schedule::command('payments:reconcile')->dailyAt('03:30')->timezone('America/Chicago')->withoutOverlapping();
 
+// The nightly insurance check (6.6): owners reminded 30 days before their boat's policy ends; an expired policy stops
+// the boat's bookings until the team approves a new one. 7 AM Chicago time.
+Schedule::command('listings:check-insurance')->dailyAt('07:00')->timezone('America/Chicago')->withoutOverlapping();
 // Delete rows past their retention, e.g. login_events older than a year (LoginEvent::prunable).
 Schedule::command('model:prune')->daily();

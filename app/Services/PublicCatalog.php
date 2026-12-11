@@ -215,6 +215,7 @@ class PublicCatalog
                 'harbor',
                 'amenities',
                 'cancellationPolicy',
+                'addons' => fn ($query) => $query->where('is_active', true),
                 'experiences' => fn ($query) => $query->where('experiences.is_active', true)->wherePivot('is_active', true),
             ])
             ->orderBy('sort')
@@ -234,15 +235,7 @@ class PublicCatalog
             // Harbors with a boat on the site (6.1: the full Chicago list is there for owners, not every one has boats).
             'harbors' => Harbor::query()->active()->whereIn('id', $boats->pluck('harbor_id')->filter()->unique()->values())->orderBy('name')->get()->map(fn (Harbor $harbor) => $this->harbor($harbor))->values()->all(),
             'experiences' => $experiences,
-            'addons' => Addon::query()->active()->get()->map(fn (Addon $addon) => [
-                'slug' => $addon->slug,
-                'name' => $addon->name,
-                'description' => $addon->description,
-                'price_cents' => (int) $addon->price_cents,
-                'unit' => $addon->unit->value,
-                'icon' => $addon->icon ?: 'gift',
-                'max_quantity' => $addon->max_quantity,
-            ])->values()->all(),
+            'addons' => Addon::query()->active()->platform()->get()->map(fn (Addon $addon) => $this->addon($addon))->values()->all(),
             'yachts' => $yachts,
             'amenity_filters' => $amenityFilters,
         ];
@@ -282,6 +275,7 @@ class PublicCatalog
             'reviews_count' => (int) $boat->reviews_count,
             'badge' => $boat->badge,
             'is_featured' => $boat->is_featured,
+            'own_addons' => $boat->addons->map(fn (Addon $addon) => $this->addon($addon))->values()->all(), // the owner's (6.5), at checkout
             'booking_enabled' => $boat->booking_enabled,
             'unavailable_reason' => $boat->unavailable_reason,
             'extensions_enabled' => $boat->extensions_enabled,
@@ -324,6 +318,21 @@ class PublicCatalog
 
             return true;
         }));
+    }
+
+    /** @return array<string, mixed> */
+    private function addon(Addon $addon): array
+    {
+        return [
+            'slug' => $addon->slug,
+            'name' => $addon->name,
+            'description' => $addon->description,
+            'price_cents' => (int) $addon->price_cents,
+            'unit' => $addon->unit->value,
+            'icon' => $addon->icon ?: 'gift',
+            'max_quantity' => $addon->max_quantity,
+            'owners' => $addon->isOwners(),
+        ];
     }
 
     /** @return array<string, mixed> */

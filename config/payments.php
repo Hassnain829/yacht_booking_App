@@ -28,5 +28,8 @@ return [
         'key' => env('STRIPE_KEY'), // publishable (pk_test_… / pk_live_…), shown to the browser
         'secret' => env('STRIPE_SECRET'), // sk_test_… / sk_live_…, server only
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'), // whsec_…, from the Stripe dashboard or `stripe listen`
+        // Owner payouts (7.1): the Connect endpoint ("Events on Connected accounts", /stripe/connect-webhook) has its
+        // own signing secret.
+        'connect_webhook_secret' => env('STRIPE_CONNECT_WEBHOOK_SECRET'),
     ],
 ];

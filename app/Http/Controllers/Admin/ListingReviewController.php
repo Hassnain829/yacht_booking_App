@@ -8,6 +8,7 @@ use App\Enums\BoatStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ApproveListingRequest;
 use App\Http\Requests\Admin\ListingNoteRequest;
+use App\Http\Requests\Admin\ReviewEditsRequest;
 use App\Models\AuditLog;
 use App\Models\Boat;
 use App\Models\Experience;
@@ -16,6 +17,7 @@ use App\Services\SettingsService;
 use App\Support\Admin\ListQuery;
 use App\Support\Listing\ListingChecklist;
 use App\Support\Listing\ListingOptions;
+use App\Support\Listing\StagedChanges;
 use App\Support\StartTimes;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
@@ -27,6 +29,8 @@ use Illuminate\View\View;
  * the photos, the insurance answers and certificate, the checklist. Approve & publish (the admin confirms the price,
  * captain rate, commission, experiences and address), request changes or reject: each a sensitive action (reason +
  * password + audit log) through ListingReviewService. Published owner boats are managed in Admin → Boats.
+ * Since 6.6 a live boat's price / specs / location / insurance edits wait here too ("Edits to review"): approve or
+ * decline them.
  */
 class ListingReviewController extends Controller
 {
@@ -36,6 +40,7 @@ class ListingReviewController extends Controller
         'changes' => [BoatStatus::ChangesRequested],
         'drafts' => [BoatStatus::Draft],
         'rejected' => [BoatStatus::Rejected],
+        'edits' => [], // live boats with edits waiting (changes_submitted_at)
     ];
 
     public function index(ListQuery $query): View
@@ -46,13 +51,13 @@ class ListingReviewController extends Controller
         $owners = Boat::query()->where('ownership', BoatOwnership::Owner);
         $counts = (clone $owners)->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
-        $listings = (clone $owners)
-            ->whereIn('status', self::TABS[$tab])
+        $edits = (clone $owners)->whereNotNull('changes_submitted_at');
+        $listings = ($tab === 'edits' ? $edits->clone() : (clone $owners)->whereIn('status', self::TABS[$tab]))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('title', 'like', '%'.$search.'%')
                 ->orWhereHas('owner', fn ($o) => $o->where('email', 'like', '%'.$search.'%')->orWhere('last_name', 'like', '%'.$search.'%'))))
             ->with(['owner', 'photos', 'insurance'])
             ->withCount('photos')
-            ->when($tab === 'pending', fn ($q) => $q->orderBy('submitted_at'), fn ($q) => $q->latest('updated_at')) // the oldest submission first
+            ->when($tab === 'pending', fn ($q) => $q->orderBy('submitted_at'), fn ($q) => $tab === 'edits' ? $q->orderBy('changes_submitted_at') : $q->latest('updated_at')) // the oldest first
             ->paginate(20)
             ->withQueryString();
 
@@ -60,7 +65,8 @@ class ListingReviewController extends Controller
             'tab' => $tab,
             'search' => $search,
             'listings' => $listings,
-            'counts' => collect(self::TABS)->map(fn (array $statuses) => collect($statuses)->sum(fn (BoatStatus $status) => (int) ($counts[$status->value] ?? 0)))->all(),
+            'counts' => collect(self::TABS)->map(fn (array $statuses) => collect($statuses)->sum(fn (BoatStatus $status) => (int) ($counts[$status->value] ?? 0)))->all() + ['edits' => 0],
+            'editsCount' => $edits->count(),
         ]);
     }
 
@@ -85,8 +91,9 @@ class ListingReviewController extends Controller
             'ownerCommissionBp' => $boat->owner?->ownerProfile?->commission_bp,
             'experiences' => Experience::query()->active()->orderBy('name')->get(['id', 'slug', 'name']),
             'suggestedSlug' => $this->suggestedSlug($boat),
+            'staged' => StagedChanges::for($boat),
             'history' => AuditLog::query()->with('actor')->where('subject_type', $boat->getMorphClass())->where('subject_id', $boat->getKey())
-                ->where(fn ($q) => $q->where('action', 'like', 'listing.%')->orWhereIn('action', ['boat.listing_started', 'boat.certificate_uploaded']))
+                ->where(fn ($q) => $q->where('action', 'like', 'listing.%')->orWhereIn('action', ['boat.listing_started', 'boat.certificate_uploaded', 'boat.insurance_expired']))
                 ->latest('id')->limit(20)->get(),
         ]);
     }
@@ -110,6 +117,20 @@ class ListingReviewController extends Controller
         $review->reject($boat, $request->user(), $request->note(), $request->reason());
 
         return redirect()->route('admin.listings.show', $boat)->with('status', 'Listing rejected. The owner was emailed your note.');
+    }
+
+    public function approveEdits(ReviewEditsRequest $request, Boat $boat, ListingReviewService $review): RedirectResponse
+    {
+        $review->approveChanges($boat, $request->user(), $request->reason());
+
+        return redirect()->route('admin.listings.show', $boat)->with('status', 'The changes are live. The owner was emailed.');
+    }
+
+    public function declineEdits(ListingNoteRequest $request, Boat $boat, ListingReviewService $review): RedirectResponse
+    {
+        $review->declineChanges($boat, $request->user(), $request->note(), $request->reason());
+
+        return redirect()->route('admin.listings.show', $boat)->with('status', 'The changes were declined. The owner was emailed your note.');
     }
 
     /** @return list<array{name: string, times: string}> Monday first */

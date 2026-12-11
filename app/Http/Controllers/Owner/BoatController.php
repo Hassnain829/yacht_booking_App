@@ -6,6 +6,7 @@ use App\Enums\BoatStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Boat;
 use App\Policies\BoatPolicy;
+use App\Services\ListingWizard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Fluent;
 use Illuminate\View\View;
@@ -34,6 +35,7 @@ class BoatController extends Controller
         'approved' => 'bg-emerald-100 text-emerald-800',
         'published' => 'bg-emerald-100 text-emerald-800',
         'rejected' => 'bg-red-100 text-red-700',
+        'paused' => 'bg-navy-100 text-navy-700',
     ];
 
     public function index(Request $request): View
@@ -53,6 +55,7 @@ class BoatController extends Controller
     {
         $status = $boat->status;
         $editable = in_array($status, BoatPolicy::EDITABLE, true);
+        $live = ListingWizard::isLive($boat);
 
         return new Fluent([
             'ulid' => $boat->ulid,
@@ -71,7 +74,10 @@ class BoatController extends Controller
             'next_up' => self::NEXT_UP[$boat->wizard_step] ?? 'Boat details',
             'review_notes' => in_array($status, [BoatStatus::ChangesRequested, BoatStatus::Rejected], true) ? $boat->review_notes : null,
             'booking_enabled' => $boat->booking_enabled,
-            'edit_url' => $editable ? route('listing.edit', $boat) : null,
+            'edit_url' => $editable || $live ? route('listing.edit', $boat) : null,
+            'manage_url' => $live ? route('owner.boats.availability', $boat) : null,
+            'changes_pending' => ! empty($boat->pending_changes),
+            'changes_submitted' => $boat->changes_submitted_at !== null,
             'delete_url' => $status === BoatStatus::Draft ? route('listing.destroy', $boat) : null,
         ]);
     }

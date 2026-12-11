@@ -30,6 +30,7 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 const MAX_PHOTOS = 20;
 
 const WHOLE = { cents: 'never' };
+const LIVE = ['published', 'paused', 'approved']; // a live boat's listing is edited in place (6.6)
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 export default function listBoat() {
@@ -87,7 +88,7 @@ export default function listBoat() {
             const b = base[key];
             const v = saved[key];
             if (key === 'photos') {
-                out.photos = Array.isArray(v) ? v.filter((x) => isObj(x) && typeof x.id === 'string' && typeof x.url === 'string') : [];
+                out.photos = Array.isArray(v) ? v.filter((x) => isObj(x) && typeof x.id === 'string' && typeof x.url === 'string').map((x) => ({ id: x.id, url: x.url, pending: x.pending === true })) : [];
             } else if (key === 'fixed') {
                 out.fixed = isObj(v) ? Object.fromEntries(Object.entries(v).filter(([h, p]) => /^\d{1,2}$/.test(h) && typeof p === 'string')) : {};
             } else if (isObj(b)) {
@@ -456,6 +457,7 @@ export default function listBoat() {
                         <div class="group relative aspect-[4/3] overflow-hidden rounded-2xl bg-navy-50 ring-1 ring-navy-100">
                             <img src="${safeImageSrc(photo.url)}" alt="Boat photo ${i + 1}" class="h-full w-full object-cover">
                             ${i === 0 ? html`<span class="absolute left-2 top-2">${badge('Cover photo')}</span>` : html`<button type="button" data-cover-photo="${photo.id}" class="absolute left-2 top-2 rounded-md bg-white/90 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-navy-900 opacity-0 transition group-hover:opacity-100 focus:opacity-100">Make cover</button>`}
+                            ${photo.pending ? html`<span class="absolute bottom-2 left-2 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-800">In review</span>` : ''}
                             <button type="button" data-remove-photo="${photo.id}" class="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-navy-950/80 text-white hover:bg-red-600" aria-label="Remove photo ${i + 1}"><i data-lucide="x" class="h-4 w-4"></i></button>
                         </div>`;
                     }
@@ -777,6 +779,7 @@ export default function listBoat() {
             ? 'Monday to Sunday, from 8:00 AM – 6:00 PM'
             : DAYS.filter(([k]) => s.availability.days[k].on).map(([k, n]) => `${n}: ${formatTime(s.availability.days[k].start)} – ${formatTime(s.availability.days[k].end)}`);
         const photoWarn = s.photos.length < R.min_photos;
+        const live = LIVE.includes(s.original_status);
         return html`
         <section class="relative isolate overflow-hidden bg-navy-950 py-16 text-white md:py-20">
             <img src="${safeUrl(data.images.wake)}" alt="" class="absolute inset-0 -z-20 h-full w-full object-cover opacity-25">
@@ -787,6 +790,7 @@ export default function listBoat() {
             </div>
         </section>
         <div class="container max-w-6xl py-14">
+            ${live ? html`<p class="mb-10 flex items-start gap-3 rounded-2xl bg-navy-50 p-5 text-sm leading-relaxed text-navy-700 ring-1 ring-navy-100"><i data-lucide="info" class="mt-0.5 h-5 w-5 shrink-0 text-brass-600"></i>Your boat is live. Text, rules, features and availability changes are live already. Changes to photos, the price, specs, location or insurance${(data.listing.pending ?? []).length ? ' you made' : ''} go live after our team approves them — press Submit to send them.</p>` : ''}
             ${photoWarn ? html`<div class="mb-10 flex flex-col gap-3 rounded-2xl bg-amber-50 p-5 text-sm text-amber-900 ring-1 ring-amber-200 sm:flex-row sm:items-center sm:justify-between"><p class="flex items-center gap-2"><i data-lucide="triangle-alert" class="h-5 w-5 shrink-0"></i>Add at least ${R.min_photos} photos before you submit your boat.</p><button type="button" data-edit="photos" class="shrink-0 font-bold underline">Add photos</button></div>` : ''}
             ${block('Boat details', [
                 card('Specifications', html`
@@ -863,16 +867,16 @@ export default function listBoat() {
 
     function doneHTML() {
         const name = s.owner.first_name ? `, ${s.owner.first_name}` : '';
-        const isEdit = s.original_status === 'approved';
+        const isEdit = LIVE.includes(s.original_status); // a live boat's edits (6.6)
         return html`
         <section class="relative isolate grid min-h-[calc(100svh-4rem)] place-items-center overflow-hidden bg-navy-950 px-4 py-16 text-white">
             <img src="${safeUrl(data.images.hero)}" alt="" class="absolute inset-0 -z-20 h-full w-full object-cover opacity-25">
             <div class="absolute inset-0 -z-10 bg-gradient-to-b from-navy-950/70 to-navy-950"></div>
             <div class="w-full max-w-2xl text-center">
                 <span class="mx-auto grid h-20 w-20 place-items-center rounded-full bg-brass-400 text-navy-950 shadow-glow"><i data-lucide="check" class="h-10 w-10"></i></span>
-                <h1 class="mt-6 font-display text-4xl md:text-6xl">${isEdit ? `Your changes are submitted${name}!` : `Your boat is submitted${name}!`}</h1>
+                <h1 class="mt-6 font-display text-4xl md:text-6xl">${isEdit ? (s.changes_in_review ? `Your changes are submitted${name}!` : `Your changes are saved${name}!`) : `Your boat is submitted${name}!`}</h1>
                 <p class="mx-auto mt-4 max-w-lg text-white/70">${isEdit
-                    ? 'Text and photo changes go live right away. Changes to price, specs, location or insurance go live after our team re-approves them.'
+                    ? (s.changes_in_review ? 'Text changes are live already. Changes to photos, price, specs, location or insurance go live after our team re-approves them.' : 'Your text, rules and availability are live on the site.')
                     : html`Our fleet team reviews new listings within 2 business days. We'll email <strong class="text-white">${s.owner.email}</strong> once it's approved — or if we need anything else.`}</p>
                 <div class="mx-auto mt-8 flex max-w-md items-center gap-4 rounded-2xl bg-white p-3 pr-5 text-left text-navy-950 shadow-2xl">
                     ${s.photos[0] ? html`<img src="${safeImageSrc(s.photos[0].url)}" alt="" class="h-16 w-20 shrink-0 rounded-xl object-cover">` : trusted('<span class="grid h-16 w-20 shrink-0 place-items-center rounded-xl bg-navy-50 text-navy-300"><i data-lucide="sailboat" class="h-6 w-6"></i></span>')}
@@ -1249,9 +1253,10 @@ export default function listBoat() {
         }
         submitKey ??= newIdempotencyKey(); // one key per Submit, so a retry after a lost answer isn't sent twice
         try {
-            await http.post(data.urls.submit, { phone: s.owner.phone, standards: true }, { idempotencyKey: submitKey });
+            const { data: result } = await http.post(data.urls.submit, { phone: s.owner.phone, standards: true }, { idempotencyKey: submitKey });
             leaving = true;
-            s.status = 'pending_review';
+            s.status = result.status;
+            s.changes_in_review = Boolean(result.changes_in_review);
             setBusy(false);
             go('done');
         } catch (error) {

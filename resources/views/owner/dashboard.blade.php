@@ -10,13 +10,13 @@
     // "Action required" cards (mockup owner-dashboard.js), most urgent first.
     $notices = [];
     if ($boats->isEmpty()) {
-        $notices[] = ['Get started', "You haven't listed a boat yet", 'List your boat in about 15 minutes. Our team reviews every listing and helps you set the right Chicago pricing.', 'List your boat', route('list-your-boat', ['new' => 1])];
+        $notices[] = ['Get started', "You haven't listed a boat yet", 'List your boat in about 15 minutes. Our team reviews every listing and helps you set the right Chicago pricing.', 'List your boat', route('list-your-boat')];
     }
     foreach ($openComplaints->whereNull('owner_response') as $complaint) {
         $notices[] = ['Action required', 'A guest reported a problem with a trip', $complaint->category_label.' · trip '.$complaint->booking->ref.' on '.$complaint->booking->starts_at->format('M j').'. Its earnings are on hold until our team reviews the report — add your side of the story.', 'Respond', route('owner.complaints.index').'#complaint-'.$complaint->ulid];
     }
     foreach ($drafts->take(1) as $draft) {
-        $notices[] = ['Action required', 'Your boat listing is not submitted yet', '"'.$draft->display_title.'" is saved as a draft. Finish the remaining steps and submit it for review.', 'Continue listing', route('list-your-boat', ['listing' => $draft->ulid])];
+        $notices[] = ['Action required', 'Your boat listing is not submitted yet', '"'.$draft->display_title.'" is saved as a draft. Finish the remaining steps and submit it for review.', 'Continue listing', route('listing.edit', $draft->ulid)];
     }
     if ($pending->isNotEmpty() && ! $profile->payout_account) {
         $notices[] = ['Action required', 'Your boat is pending review — add payout information', "Payout information is required for your boat to be visible to renters once it's approved. Add your bank details now so we can activate your listing right away.", 'Update payout info', route('owner.payouts.index').'#payout-method'];
@@ -31,7 +31,7 @@
         ['history', 'Payout history', 'View your payout history.', route('owner.payouts.index').'#history', null],
         ['message-square-warning', 'Complaints', 'Read guest reports about a trip and send your response.', route('owner.complaints.index'), $openCount ? $openCount.' open' : null],
         ['user-round', 'Profile', 'View your profile page.', null, null],
-        ['file-text', 'Tax forms', 'Update your tax information.', null, 'Incomplete'],
+        ['file-text', 'Tax forms', 'Update your tax information.', route('owner.payouts.index').'#payout-method', $profile->payout_account ? null : 'Incomplete'], // 1099s: the Stripe Express dashboard (7.1)
         ['user-plus', 'My boat manager', 'Invite someone to manage your bookings, messages, and boats.', null, null],
         ['life-buoy', 'Owner resources', 'Explore tools and tips to get the most out of Chicago Yacht Booking.', null, null],
     ];
@@ -104,7 +104,7 @@
                         <p class="mt-1 text-sm text-navy-500">{{ $text }}</p>
                     </a>
                 @endforeach
-                <a href="{{ route('list-your-boat', ['new' => 1]) }}" class="flex flex-col justify-center rounded-3xl bg-navy-950 p-6 text-white transition hover:-translate-y-1 hover:shadow-card">
+                <a href="{{ route('list-your-boat') }}" class="flex flex-col justify-center rounded-3xl bg-navy-950 p-6 text-white transition hover:-translate-y-1 hover:shadow-card">
                     <i data-lucide="circle-plus" class="h-8 w-8 text-brass-300"></i>
                     <h3 class="mt-4 font-display text-2xl">List a new boat</h3>
                     <p class="mt-1 text-sm text-white/60">Add another boat to your fleet.</p>

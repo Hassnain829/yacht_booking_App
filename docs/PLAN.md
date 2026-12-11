@@ -70,6 +70,8 @@ A secure, role-based yacht charter marketplace for Chicago:
 | D22 | **Direct checkout, full payment only** (user decisions 2026-11-25). No deposit, no balance charge and **no request to book** (owner boats too): every booking is a hold paid in full at checkout, then confirmed. Trip Assurance and security-deposit holds come later (D18). **2026-11-26 (user): the payment is received at checkout from 4.5** — Stripe's core (planned for 5.1 / 5.2) came forward; there is no stubbed step. |
 | D23 | **Refunds need the admin; the card fee isn't refunded** (user decisions 2026-11-26). A guest's online cancellation frees the time at once, but its refund is only **asked for**: no money goes back until the admin **approves** it (the amount can be changed) or **declines** it (the reason is emailed). A guest who asks by phone / email is cancelled and refunded by the admin from the booking page. The **card processing fee is borne by the guest**: it is kept back from the refund, once per booking (Stripe's real fee, else the 2.9% + 30¢ estimate); the admin can choose not to keep it. Weather cancellations: a refund only for now — **rescheduling comes later** (the admin cancels + the guest rebooks). Saved cards are wanted (checkout "Save this card", pay with a saved card). |
 | D24 | **Owner listings, Phase 6** (user decisions 2026-11-29). (1) **Every trip is captained** — no renter-operated (bareboat) trips for now; the wizard doesn't offer it. (2) **Insurance:** the client wants **Buoy** later; until then we ask the same owner + boat questions (stored for the insurer) and the owner uploads a **certificate of insurance** (private file) that the admin checks before approving. `boat_insurances.provider` is ready for Buoy. (3) **Owners see** the guest's first name, the trip, guests, occasion and the note for the captain — **never the guest's phone or email** (the platform handles contact). The start page also asks the boat's length, for the rule-based earnings estimate. |
+| D25 | **After Phase 6** (user decisions 2026-12-09). (1) **Photo changes on a live boat wait for the admin too**, like price, specs, location and insurance (new photos, removals and a new cover are staged and approved with the other edits); the admin can still change a boat's photos directly in Admin → Boats. Built at the start of Phase 7 (7.1). (2) **Suggested prices** keep using the rule table in `config/listing.php` (`estimate.hourly_by_length`); an admin screen for it comes later. |
+| D26 | **Owner finance, Phase 7** (user decisions 2026-12-09). (1) **Stripe stays in test mode** until the client's live account is ready; then only the live keys change. (2) **A manual payout method** (the admin pays by bank transfer and records it) is kept as a fallback next to Stripe Connect transfers (7.5). (3) **An owner boat's money goes to the owner, but only after the admin approves the withdrawal**; a house boat's money is the platform's. (4) **Commission is taken on the charter only**: fuel & cleaning, the owner's own add-ons, the owner's own captain and, when the owner captains, the gratuity are 100% the owner's. (5) **Two-factor login is required** to connect payouts, open the Stripe dashboard and withdraw. |
 
 ### 2.2 Small confirmations
 
@@ -273,7 +275,8 @@ If someone opens another user's record, the app returns **404, not 403**, so att
 - **audit_logs:** id, user_id?, action (e.g. `payout.approved`, `boat.price_changed`), subject_type (short morph name, e.g. `user`), subject_id, before (json), after (json), reason, ip, user_agent, created_at. Never changed or deleted; kept for good. *(Built in 2.4.)*
 - **owner_profiles:**
   - user_id (unique), business_type (individual|company), company_name, address fields, years_operating.
-  - stripe_account_id, connect_status (none|pending|active|restricted), payouts_enabled.
+  - stripe_account_id, connect_status (none|pending|active|restricted), payouts_enabled — only ever from Stripe's answer (7.1).
+  - Since 7.1: payout_bank_name + payout_last4 (shown, never the account number), connect_requirements_due, connect_disabled_reason, connect_checked_at, connected_at (the first time payouts became active).
   - **payouts_paused**, payouts_paused_reason, payouts_paused_at.
   - commission_bp (optional per-owner override), verified_at, admin_notes (encrypted).
 
@@ -363,10 +366,11 @@ If someone opens another user's record, the app returns **404, not 403**, so att
 - **refunds** (5.4, D23): ulid, booking_id, payment_id?, amount_cents, fee_cents (card fee kept back), policy_pct?, reason (customer_cancel|owner_cancel|weather|complaint|late_payment|admin|dispute), status (requested|rejected|pending|succeeded|failed|canceled), guest_reason?, note?, decision_note?, provider_refund_id (unique), failure_reason?, idempotency_key (unique), requested_by?, decided_by?, decided_at?, refunded_at?.
 - **disputes** (5.4): ulid, booking_id?, payment_id?, provider, provider_dispute_id (unique), amount_cents, reason, status, evidence_due_by, closed_at.
 - **webhook_events:** id, event_id (unique), type, payload (json), received_at, processed_at, error.
-- **ledger_entries** (the money truth for owners and captains):
-  - id, account_type (owner|captain|platform), account_id?, booking_id?, payout_id?, complaint_id?.
+- **ledger_entries** (the money truth for owners and captains; built in 7.2):
+  - id, ulid, account_type (owner|captain), account_id (users), booking_id?, refund_id? (a refund reversal), payout_id? (7.5), complaint_id? (7.4).
   - type (earning|commission|gratuity|refund_reversal|deduction|adjustment|payout), amount_cents (signed).
-  - status (pending|available|on_hold|paid|reversed), available_at, description, created_by, meta.
+  - status (pending|available|on_hold|paid|reversed), available_at, description, created_by?, meta, **idempotency_key (unique)**.
+  - Append-only: amount, account, type, booking, refund and key never change and rows are never deleted (`LedgerEntry` refuses it); a correction is a new entry. The platform's own income isn't written here — it is the payments less the owner and captain entries.
 - **payouts** (withdrawals):
   - id, ulid, payee_type (owner|captain), payee_id, amount_cents, method (stripe_connect|manual).
   - status (requested|approved|processing|paid|rejected|on_hold|failed), provider_transfer_id.
@@ -481,16 +485,20 @@ Example: total $1,000 (no gratuity), paid in full (D22); the card fee was $29.30
 
 **Trip extensions are not refundable by the customer** (R16). Only the admin can refund one, fully or partly, e.g. when the weather ends the trip early (custom refund, with a reason and an audit entry).
 
-### 7.5 Money split for owner boats (proposed; confirm with the client and an accountant)
+### 7.5 Money split for owner boats (confirmed by the client 2026-12-09, D26; still worth an accountant's look)
 
 | Line | Goes to |
 |---|---|
-| Charter | Owner, minus commission (20% placeholder) |
-| Captain fee | Platform when a platform captain drives (the platform pays the captain); owner when the owner captains |
-| Package + add-ons | Platform |
-| Fuel & cleaning | Owner (owner boats) / platform (house boats) |
+| Charter | Owner, minus commission (the owner's own rate or Settings → commission, 20% default) — **the only line with commission** |
+| Captain fee | Platform when a platform captain drives (the platform pays the captain); owner (100%) when the owner captains |
+| Package + platform add-ons | Platform |
+| The owner's own add-ons (6.5) | Owner, 100% |
+| Fuel & cleaning | Owner, 100% (owner boats) / platform (house boats) |
+| Promo discount | Platform (the owner's lines are never reduced) |
 | Tax | Platform (remits it) |
-| Gratuity | Captain / crew, 100% |
+| Gratuity | Owner, 100%, when the owner captains; otherwise the captain / crew, 100% (Phase 8) |
+
+Built in 7.2 (`LedgerService`): the owner lines become an `earning` entry, the commission a negative `commission` entry (its rate kept in `meta`), the gratuity a `gratuity` entry.
 
 House boats (the client's own fleet): all revenue goes to the platform. Only captain pay and gratuity go into the captain ledger.
 
@@ -535,7 +543,7 @@ draft → pending_review → approved → published ⇄ paused (owner)
 ```
 
 - Admin-added boats can be published directly.
-- Edits to price, specs, location or insurance after publishing go into `pending_changes` and need re-approval. Text and photo edits publish immediately.
+- Edits to price, specs, location, insurance **and photos** (D25, 2026-12-09) after publishing go into `pending_changes` and need re-approval. Text edits publish immediately.
 - **Wizard rules kept from the mockup:**
   - At least 4 photos.
   - More than 32 ft → no renter operation.
@@ -1461,7 +1469,7 @@ There are also in-app notifications (bell icon) for customers, owners, captains 
   - **Security update 2026-11-29 (user approved):** `composer update "symfony/*" --patch-only` — the Symfony components to 8.1.12 / 8.1.13 for 7 advisories (http-kernel, mailer, routing, serializer); `composer audit` is clean. Not the 8.2 minor update (it added a new polyfill package).
 **QA (Phase 5):** the Stripe test-card matrix runs through the real StripeGateway against a stand-in for Stripe's API (`Tests\Concerns\FakesStripeApi`: success with the card, fee and saved card; decline; insufficient funds; 3-D Secure; a saved card; refunds sent once with their key, Stripe refusing one) — `Phase5/StripeCardMatrixTest`; webhook replay and duplicates (`RefundWebhookTest`, `Phase4/StripeWebhookTest`); refund math for every policy window (`CancellationPolicyServiceTest`). With real Stripe test keys the same flows can be run by hand (see the report).
 
-### Phase 6 — Owners: List Your Boat (real)
+### Phase 6 — Owners: List Your Boat (real) ✅ done 2026-12-02
 > **Client request (2026-11-24): List Your Boat should work exactly like Boatsetter's.** The field-by-field map of Boatsetter's flow (start page with address + year / make / model, conditional location fields, start-time availability, per-duration pricing after listing, owner add-ons, manage tabs) and the comparison with our wizard are in [docs/research/boatsetter-list-your-boat.md](research/boatsetter-list-your-boat.md). Its §6 lists the client decisions needed before Phase 6.
 
 **Answered 2026-11-24** (details in §6 of that file):
@@ -1501,17 +1509,36 @@ There are also in-app notifications (bell icon) for customers, owners, captains 
    - *Built:* `Admin\ListingReviewController` (the demo FleetController is gone): the queue with tabs Waiting for review (oldest submission first) / Changes requested / Drafts / Rejected, search by title or owner; the review page with photos, text, specs & location (harbor / slip / dock), rules & features, start times per day, booking settings, captain / lengths / fuel, the owner's price, insurance (answers, policy, certificate link via `/files/{uuid}`), the checklist, the owner's contact and the history (audit). `BoatPolicy::reviewListing` (admin, owner boats only — a house boat is a 404).
    - Actions (`throttle:admin-sensitive`, SensitiveActionRequest: reason + password + audit) through `ListingReviewService` (row lock, one move per status, audit `listing.approved | listing.changes_requested | listing.rejected`): **Approve & publish** confirms the hourly rate, the captain rate guests pay per hour, the owner's commission (`owner_profiles.commission_bp`, empty = Settings), the address (slug; `draft-…` refused, unique) and the experiences offered; it checks the listing again (e.g. an expired policy blocks it), publishes it (`booking_enabled`, `published_at`), marks the insurance verified and emails `ListingApproved`. **Request changes** / **Reject** take a note for the owner (My boats + `ListingChangesRequested` / `ListingRejected`); changes reopen the wizard and the owner submits again.
    - The admin dashboard's "Listings to review" count and sidebar badge are real.
-6.5 **My boats → Manage a boat.** Tabs like Boatsetter: Calendar (blocks), Availability, **Durations & pricing** (a package price per duration, Suggested ⇄ Custom from the admin's rule table, the owner captain's price per duration, the payout estimate), **owner add-ons** (type, price per passenger / hour / booking, max quantity — offered at checkout on that boat, paid to the owner), boat details, insurance; pause / unpause.
-6.6 **Owner dashboard + bookings + re-approval.** Real numbers (upcoming trips, this month, estimated earnings), owner bookings (no guest phone / email, D24) and calendar; big changes after publishing (specs, photos, prices) go back to the admin; the insurance-expiry job (reminder, then the listing is paused).
+6.5 ✅ *(built 2026-12-02)* **My boats → Manage a boat.** Tabs like Boatsetter: Calendar (blocks), Availability, **Durations & pricing** (a package price per duration, Suggested ⇄ Custom from the admin's rule table, the owner captain's price per duration, the payout estimate), **owner add-ons** (type, price per passenger / hour / booking, max quantity — offered at checkout on that boat, paid to the owner), boat details, insurance; pause / unpause.
+6.6 ✅ *(built 2026-12-02)* **Owner dashboard + bookings + re-approval.** Real numbers (upcoming trips, this month, estimated earnings), owner bookings (no guest phone / email, D24) and calendar; big changes after publishing (specs, photos, prices) go back to the admin; the insurance-expiry job (reminder, then the listing is paused).
+   - *Built 6.5 (Manage a boat, `Owner\ManageBoatController` + `OwnerBoatService`, BoatPolicy::manageListing = the owner's own live boat, else 404):* tabs Calendar · Availability · Durations & pricing · Add-ons · Details & insurance (the wizard), with Pause / Unpause (published ⇄ paused, `ListingReviewService::setPaused`).
+     - **Calendar** (owner.calendar, real): the boat's paid trips and blocked days; a day is blocked / unblocked on the server (`POST / DELETE /owner/boats/{boat}/blocks`, owner blocks only — the team's maintenance / weather blocks show but stay; never a day with a trip; row lock).
+     - **Availability** (start times per weekday, advance notice, several trips a day + buffer): live at once.
+     - **Durations & pricing**: the lengths offered, Suggested (our rate table — for now `config('listing.estimate.hourly_by_length')`, the same table as the earnings estimate; an admin screen for it can come later) or Custom package prices per length, the hourly rate, weekend markup, fuel & cleaning and — when the owner supplies the captain — the captain's price per length (`boats.captain_prices`; QuoteService uses it, else rate × hours). "You earn" per length is a live estimate (pages/owner-pricing.js). New prices wait for the team (below).
+     - **Owner add-ons** (`addons.boat_id`, `type` from `listing.addon_types`; per booking / per guest / per hour — new `AddonUnit::PerHour`; `max_quantity` caps the guests or hours charged): offered at that boat's checkout only (PublicCatalog yacht `own_addons`; QuoteService refuses another boat's), paid to the owner (Payee::Owner). Live at once (the team can hide them). Platform add-ons stay flat / per guest. *Not built: the guest choosing a quantity at checkout.*
+   - *Built 6.6:*
+     - **Re-approval (§7.7):** a live boat (published / paused / approved) is edited in the same wizard (`BoatPolicy::editListing`). Text, photos, rules, features, cancellation and availability go live at once; price, specs, location, captain / lengths / fuel and insurance (`ListingWizard::GATED`) are kept in `boats.pending_changes` (the policy number encrypted, a new certificate kept apart) and shown back to the owner (`ListingState::withStaged`). Submit on a live boat sends them (`changes_submitted_at`, email to the business); Manage → pricing sends at once. Admin → Listing reviews → **Edits to review**: a Now / Asked for diff (`StagedChanges`), **Approve changes** (applied in order by `ListingWizard::applyStaged`, a new policy is marked verified and turns bookings back on after an expiry) or **Decline** with a note — sensitive, audit-logged, emailed. *Photos: published at once in 6.6; since D25 (2026-12-09) they wait for the admin too — built in 7.1.*
+     - **Owner dashboard, bookings, calendar** on real data (`App\Support\Owner\OwnerTrips`): paid trips on the owner's boats, the guest as "First L." — never their phone or email (D24) — and what the owner earns (the lines paid to them less the commission on the charter; "Available" 72 h after the trip — an estimate until the Phase 7 ledger). Earnings, payouts and complaints screens stay demo until Phase 7.
+     - **Insurance check** (`listings:check-insurance`, daily 7 AM Chicago): a reminder 30 days before the policy ends (once, `boat_insurances.reminded_at`); once expired the insurance is `expired` and the boat stops taking bookings (the Unavailable tag with `ListingReviewService::INSURANCE_EXPIRED`; trips already booked stay), owner and business emailed. The approved new policy turns bookings back on.
 **QA:** validation tests per step; owner A/B isolation; step-skipping attack test; upload tests; full flow from draft to published to booked.
 
 ### Phase 7 — Owner finance (72 h, complaints, withdrawals)
-7.1 Stripe Connect Express onboarding + `account.updated` webhook; payout status in the dashboard.
-7.2 `LedgerService`: entries from booking events; commission (global + per owner); refund reversals.
-7.3 `ReleaseEarnings` job (trip end + 72 h, no open complaint).
+*Steps re-cut 2026-12-09 (D26): the 1099 tax forms moved into 7.1 (the Express dashboard link); 7.6 became the admin finance screens.*
+
+7.1 ✅ *(built 2026-12-09)* **Stripe Connect Express onboarding + Connect webhook + the Express dashboard link (payouts, bank, 1099 tax forms); D25 photo review.**
+   - *Built:* `App\Services\Payments\PayoutGateway` (separate from the card gateway): `StripePayoutGateway` (Express account with the `transfers` capability, `country` US, idempotency key `connect-account-{owner ulid}`; Account Links; login links; account read back with its bank name + last 4) and `FakePayoutGateway` (local / tests: comes back active with a test bank; refused in production like the card one). `App\Services\PayoutAccountService`: the account is created once (profile row locked), its status (`ConnectStatus`: none / pending / active / restricted — active only when payouts are on **and** transfers are active) is **only Stripe's answer** — our server asks Stripe on the return from its form and for every signed Connect event (an old event arriving late can't undo a newer state); every change audit-logged (`payouts.account_created | account_updated | dashboard_opened`); the owner is emailed when setup starts (device + IP, so a stolen session can't quietly point payouts at another bank), when payouts connect, when the bank changes and when Stripe needs more information (`PayoutAccountChanged`). Stripe errors become a calm message; the details go to the log.
+   - Routes (owner area): `POST /owner/payouts/connect` and `/owner/payouts/stripe-dashboard` (`2fa` + `throttle:payout-account` 6/min + `PayoutAccountRequest`: the password unless confirmed in the last 3 hours — same window and session key as `password.confirm`), `POST /owner/payouts/connect/refresh` (`throttle:payout-status`); JSON answers through API resources. The page JS (`pages/owner-payouts.js`) asks for the password in a dialog when due and only ever navigates to `https://*.stripe.com` or our own site (`isSafePayoutUrl`, JS-tested). Back from Stripe (`?connect=return|refresh`) the page POSTs the refresh (a GET never changes anything) and reloads. Without 2FA the payout card links to turning it on.
+   - `POST /stripe/connect-webhook` (no session / CSRF; `STRIPE_CONNECT_WEBHOOK_SECRET`, its own endpoint in the Stripe dashboard: "Events on Connected accounts" — `account.updated`, `account.external_account.*`, `capability.updated`, `account.application.deauthorized`), stored once in `webhook_events` (provider `stripe-connect`), a wrong signature → 400, a failure → 500 for Stripe to retry. The owner dashboard's "Payout preferences" and "Tax forms" tiles follow the real status.
+   - **D25 photos:** on a live boat new photos go to the `photos_pending` media collection (never on the site), removals and a new cover are staged in `pending_changes['photos']`; the owner sees the gallery as it will be (`ListingWizard::photosAfterReview`, "In review" badge), a live boat keeps the photo minimum, a not-yet-reviewed photo is removed at once. Admin → Edits to review shows the new / removed / cover thumbnails (`StagedChanges`); Approve applies them (`applyStaged`), Decline deletes the new files. Admin → Boats photo editing is unchanged.
+   - QA: `tests/Feature/Phase7/PayoutAccountTest` (guest / customer / no 2FA, password, one account per owner, request fields ignored, 429, Stripe request shape + idempotency key, pending → restricted → error message, webhook signature / replay / stale event / bank change / deauthorized), `LivePhotoReviewTest`.
+7.2 ✅ *(built 2026-12-09)* **Ledger.** `ledger_entries` + `App\Services\LedgerService` (the only writer) + `LedgerEntry` (append-only).
+   - *Built:* a paid trip on an owner boat writes, inside `ConfirmPaidBooking`'s transaction: `earning` (every owner line — charter, fuel & cleaning, the owner's add-ons, the owner's captain), `commission` (−, the charter only, the owner's rate or Settings, fixed at booking time), `gratuity` (owner captains). All **pending** until `ends_at` + `payout_delay_hours` (72). A house boat writes nothing. A refund that **succeeded** on a **cancelled** trip (inside `RefundService::applyStatus`) writes a `refund_reversal` taking back the same share of the earnings as the guest got back over all its refunds (the card fee kept counts as given back), never more than was earned; it follows the earnings' status (pending → released with them). A refund on a trip that ran (complaint, goodwill) leaves the owner's earnings — the team takes money from an owner only on purpose (7.4 deduction / 7.5 adjustment). Unique keys (`booking:{id}:earning`, `refund:{id}:reversal`…) make every retry and webhook replay safe.
+   - Balances: pending, available (available + paid entries; it may go below zero after a deduction), on hold, paid out, next release. The owner **Earnings** page (one row per trip: gross − commission, refunds; other entries on their own) and the **Payouts** balances are real; owner dashboard / bookings read a trip's earnings from the ledger when it has entries. `php artisan ledger:backfill` writes the entries for trips paid before the ledger (idempotent; today's commission rate).
+   - QA: `tests/Feature/Phase7/LedgerTest` (split + commission on the charter only, fixed rate, house boat / hold write nothing, gratuity + owner captain + owner add-ons, double confirmation, append-only, full and partial refunds capped, refund on a trip that ran, isolation between owners, backfill).
+7.3 `ReleaseEarnings` job, hourly (trip end + 72 h, no open complaint, no refund waiting for the admin) + the owner dashboard's money numbers from the ledger.
 7.4 Complaints: customer form (72 h window), owner response, admin resolution (no action / deduction / refund), earnings hold and release.
-7.5 Withdrawals: owner request (minimum, 2FA, password confirm); admin approve / reject / hold / **pause owner** / adjustments; Stripe transfer; history; emails.
-7.6 Tax forms (1099) via the Stripe Express dashboard link.
+7.5 Withdrawals: owner request (minimum $50, Connect active, 2FA, password confirm, payouts not paused, idempotency key); admin approve / reject / hold / **pause owner** / adjustments; Stripe Connect transfer **or the manual method** (D26); history; emails.
+7.6 Admin finance: owner ledgers, payouts queue, payments, CSV export, the real admin dashboard numbers; the Phase 1 demo money data removed.
 **QA:** ledger invariants (balance = sum of entries; available never includes held money); 72 h boundary tests; complaint → deduction → negative balance recovery; permission tests; audit entries for every money action.
 
 ### Phase 8 — Captains: portal, trip offers, extensions (rewritten 2026-11-23, D19 + D20)

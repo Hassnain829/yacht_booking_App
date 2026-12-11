@@ -37,9 +37,11 @@ use App\Http\Controllers\Owner\CalendarController as OwnerCalendarController;
 use App\Http\Controllers\Owner\ComplaintController as OwnerComplaintController;
 use App\Http\Controllers\Owner\DashboardController as OwnerDashboardController;
 use App\Http\Controllers\Owner\EarningsController as OwnerEarningsController;
+use App\Http\Controllers\Owner\ManageBoatController as OwnerManageBoatController;
 use App\Http\Controllers\Owner\PayoutController as OwnerPayoutController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\SeoController;
+use App\Http\Controllers\StripeConnectWebhookController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\YachtController;
 use App\Support\Demo\DemoCatalog;
@@ -97,6 +99,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/bookings/{booking}/calendar.ics', [BookingConfirmationController::class, 'calendar'])->where('booking', $booking)->middleware('throttle:files')->name('bookings.calendar');
 });
 Route::post('/stripe/webhook', StripeWebhookController::class)->middleware('throttle:webhooks')->name('stripe.webhook');
+// Owners' payout accounts (7.1): Stripe's Connect events, on their own endpoint and signing secret.
+Route::post('/stripe/connect-webhook', StripeConnectWebhookController::class)->middleware('throttle:webhooks')->name('stripe.connect-webhook');
 
 // Owner screens — signed-in, active, verified (PLAN §4.5). Page content is still demo data until Phase 6/7.
 // List your boat (6.1 / 6.2, like Boatsetter): the start page is public (guests log in or sign up there); "Get started"
@@ -134,10 +138,28 @@ Route::middleware(['auth', 'active', 'verified', 'can:list-boats'])->prefix('lis
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'active', 'verified', 'can:access-owner-area'])->group(function () {
     Route::get('/', OwnerDashboardController::class)->name('dashboard');
     Route::get('/boats', [OwnerBoatController::class, 'index'])->name('boats.index');
+    // Manage a boat (6.5): the owner's own live boat (BoatPolicy::manageListing, else 404). Prices wait for the team.
+    Route::controller(OwnerManageBoatController::class)->prefix('boats/{boat}')->name('boats.')->where(['boat' => '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}'])->group(function () {
+        Route::get('/availability', 'availability')->name('availability');
+        Route::put('/availability', 'updateAvailability')->middleware('throttle:listing')->name('availability.update');
+        Route::get('/pricing', 'pricing')->name('pricing');
+        Route::put('/pricing', 'updatePricing')->middleware('throttle:listing')->name('pricing.update');
+        Route::get('/addons', 'addons')->name('addons');
+        Route::post('/addons', 'storeAddon')->middleware('throttle:listing')->name('addons.store');
+        Route::put('/addons/{addon}', 'updateAddon')->where('addon', 'own-[0-9a-z]{26}')->middleware('throttle:listing')->name('addons.update');
+        Route::delete('/addons/{addon}', 'destroyAddon')->where('addon', 'own-[0-9a-z]{26}')->middleware('throttle:listing')->name('addons.destroy');
+        Route::post('/status', 'status')->middleware('throttle:listing')->name('status');
+        Route::post('/blocks', 'storeBlock')->middleware('throttle:listing')->name('blocks.store');
+        Route::delete('/blocks/{block}', 'destroyBlock')->where('block', '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}')->middleware('throttle:listing')->name('blocks.destroy');
+    });
     Route::get('/bookings', [OwnerBookingController::class, 'index'])->name('bookings.index');
     Route::get('/calendar', [OwnerCalendarController::class, 'index'])->name('calendar');
     Route::get('/earnings', [OwnerEarningsController::class, 'index'])->name('earnings');
     Route::get('/payouts', [OwnerPayoutController::class, 'index'])->name('payouts.index');
+    // The payout account (7.1): Stripe Connect Express. Where the owner's money goes, so 2FA + the password first.
+    Route::post('/payouts/connect', [OwnerPayoutController::class, 'connect'])->middleware(['2fa', 'throttle:payout-account'])->name('payouts.connect');
+    Route::post('/payouts/stripe-dashboard', [OwnerPayoutController::class, 'dashboard'])->middleware(['2fa', 'throttle:payout-account'])->name('payouts.dashboard');
+    Route::post('/payouts/connect/refresh', [OwnerPayoutController::class, 'refresh'])->middleware('throttle:payout-status')->name('payouts.refresh');
     Route::get('/complaints', [OwnerComplaintController::class, 'index'])->name('complaints.index');
 });
 
@@ -243,6 +265,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
         Route::post('/{boat}/approve', 'approve')->middleware('throttle:admin-sensitive')->name('approve');
         Route::post('/{boat}/changes', 'requestChanges')->middleware('throttle:admin-sensitive')->name('changes');
         Route::post('/{boat}/reject', 'reject')->middleware('throttle:admin-sensitive')->name('reject');
+        Route::post('/{boat}/edits/approve', 'approveEdits')->middleware('throttle:admin-sensitive')->name('edits.approve');
+        Route::post('/{boat}/edits/decline', 'declineEdits')->middleware('throttle:admin-sensitive')->name('edits.decline');
     });
 
     // Catalog (3.4.2, 3.4.5; promo codes 4.8)

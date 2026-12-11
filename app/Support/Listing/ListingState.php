@@ -10,6 +10,7 @@ use App\Models\Media;
 use App\Services\ListingWizard;
 use App\Support\Money;
 use App\Support\StartTimes;
+use Illuminate\Support\Facades\Crypt;
 
 /**
  * An owner's listing in the shape the wizard uses (resources/js/pages/list-boat.js, PLAN 6.2 / 6.3). Every value comes
@@ -29,7 +30,7 @@ final class ListingState
         $rulesSaved = is_array($boat->rules) && array_key_exists('not_allowed', $boat->rules);
         $amenities = fn (AmenityGroup $group) => $boat->amenities->where('group', $group)->map(fn (Amenity $a) => $a->ulid)->values()->all();
 
-        return [
+        $state = [
             'id' => $boat->ulid,
             'status' => $boat->status->value,
             'step' => $boat->wizard_step ?: 'intro',
@@ -53,7 +54,7 @@ final class ListingState
             'features' => $amenities(AmenityGroup::Feature),
             'extras' => $amenities(AmenityGroup::Extra),
             'navigation' => $amenities(AmenityGroup::Navigation),
-            'photos' => $boat->photos->map(fn (Media $photo) => ['id' => $photo->uuid, 'url' => $photo->url('card')])->values()->all(),
+            'photos' => array_map(fn (array $photo) => ['id' => $photo['media']->uuid, 'url' => $photo['media']->url('card'), 'pending' => $photo['pending']], ListingWizard::photosAfterReview($boat)), // D25: as they will be after review
             'specs' => [
                 'registration' => $boat->registration_no ?? '',
                 'year' => $boat->year ? (string) $boat->year : '',
@@ -105,10 +106,66 @@ final class ListingState
                 'coi_url' => $insurance?->certificate ? route('files.show', $insurance->certificate) : '',
             ],
         ];
+
+        return $boat->pending_changes ? self::withStaged($state, $boat) : $state;
+    }
+
+    /**
+     * A live boat's edits waiting for the team (ListingWizard::stage, 6.6) shown instead of the live values, so the
+     * owner keeps editing what they sent.
+     *
+     * @param  array<string, mixed>  $state
+     * @return array<string, mixed>
+     */
+    private static function withStaged(array $state, Boat $boat): array
+    {
+        $staged = $boat->pending_changes;
+        $text = fn ($value) => $value === null ? '' : (string) $value;
+        if (isset($staged['insuranceType'])) {
+            $state['insurance_type'] = $staged['insuranceType'][0];
+        }
+        if (isset($staged['location'])) {
+            $state['location'] = array_merge($state['location'], array_map($text, array_intersect_key($staged['location'][0], array_flip(['type', 'harbor', 'marina', 'slip', 'dock', 'street', 'city', 'state', 'zip']))));
+        }
+        if (isset($staged['specs'])) {
+            $specs = $staged['specs'][0];
+            $known = in_array($specs['make'], config('listing.makes'), true);
+            $state['specs'] = array_map($text, ['registration' => $specs['registration'], 'year' => $specs['year'], 'make' => $known ? $specs['make'] : 'Other', 'make_other' => $known ? '' : $specs['make'],
+                'model' => $specs['model'], 'type' => $specs['type'], 'length' => $specs['length'], 'category' => $specs['category'], 'engines' => $specs['engines'], 'horsepower' => $specs['horsepower'],
+                'engine_year' => $specs['engine_year'], 'engine_type' => $specs['engine_type'], 'staterooms' => $specs['staterooms'], 'sleeps' => $specs['sleeps'], 'beds' => $specs['beds'], 'passengers' => $specs['passengers']]);
+        }
+        if (isset($staged['operators'])) {
+            [$captain, $fishing, $durations, $fuel] = $staged['operators'];
+            $state['operators'] = ['renter' => false, 'captain' => true, 'captain_network' => $captain === 'owner' ? 'no' : 'yes', 'fishing_charter' => $fishing ? 'yes' : 'no'];
+            $state['durations'] = array_map('intval', $durations);
+            $state['fuel'] = $fuel;
+        }
+        if (isset($staged['pricing'])) {
+            [$hourly, $min, $markup, $cleaning, $fixed] = $staged['pricing'];
+            $state['pricing'] = ['hourly' => Money::input($hourly), 'min_hours' => $min, 'weekend_markup_bp' => $markup, 'cleaning_fee' => $cleaning ? Money::input($cleaning) : '',
+                'fixed' => (object) array_map(fn ($cents) => Money::input((int) $cents), (array) $fixed)];
+        }
+        if (isset($staged['insuranceOwner'])) {
+            $state['insurance_owner'] = array_map($text, $staged['insuranceOwner'][0]);
+        }
+        if (isset($staged['insuranceBoat'])) {
+            $state['insurance_boat'] = ['value' => (string) intdiv((int) $staged['insuranceBoat'][0], 100)] + $staged['insuranceBoat'][1];
+        }
+        if (isset($staged['policy'])) {
+            [$carrier, $number, $expires, $liability, $certified] = $staged['policy'];
+            $state['policy'] = array_merge($state['policy'], ['carrier' => $carrier, 'policy' => Crypt::decryptString($number), 'expires' => $expires, 'liability' => $liability ?? '', 'certify' => (bool) $certified]);
+        }
+        if (isset($staged['certificate']) && ($media = Media::query()->find($staged['certificate'][0])) !== null) {
+            $state['policy']['coi'] = $media->original_name;
+            $state['policy']['coi_url'] = route('files.show', $media);
+        }
+        $state['pending'] = array_values(array_intersect([...ListingWizard::GATED, 'photos'], array_keys($staged)));
+
+        return $state;
     }
 
     /** @return array{mode: string, days: array<string, array{on: bool, start: string, end: string}>} */
-    private static function availability(Boat $boat): array
+    public static function availability(Boat $boat): array
     {
         $rules = $boat->availabilityRules->keyBy('weekday');
         $days = [];
