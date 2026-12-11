@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Account\ComplaintController as AccountComplaintController;
 use App\Http\Controllers\Account\PaymentMethodController as AccountPaymentMethodController;
 use App\Http\Controllers\Account\ProfileController as AccountProfileController;
 use App\Http\Controllers\Account\SessionController as AccountSessionController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Admin\BookingController as AdminBookingController;
 use App\Http\Controllers\Admin\BookingRefundController as AdminBookingRefundController;
 use App\Http\Controllers\Admin\CancellationPolicyController as AdminPolicyController;
 use App\Http\Controllers\Admin\CaptainController as AdminCaptainController;
+use App\Http\Controllers\Admin\ComplaintController as AdminComplaintController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\ExperienceController as AdminExperienceController;
 use App\Http\Controllers\Admin\FinanceController as AdminFinanceController;
@@ -160,7 +162,10 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'active', 'verified'
     Route::post('/payouts/connect', [OwnerPayoutController::class, 'connect'])->middleware(['2fa', 'throttle:payout-account'])->name('payouts.connect');
     Route::post('/payouts/stripe-dashboard', [OwnerPayoutController::class, 'dashboard'])->middleware(['2fa', 'throttle:payout-account'])->name('payouts.dashboard');
     Route::post('/payouts/connect/refresh', [OwnerPayoutController::class, 'refresh'])->middleware('throttle:payout-status')->name('payouts.refresh');
+    // Guests' reports about the owner's trips (7.4): read them, answer once (BookingComplaintPolicy, else 404).
     Route::get('/complaints', [OwnerComplaintController::class, 'index'])->name('complaints.index');
+    Route::patch('/complaints/{complaint}', [OwnerComplaintController::class, 'respond'])->where('complaint', '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}')
+        ->middleware('throttle:complaint-response')->name('complaints.respond');
 });
 
 // Customer account — signed-in and active. My trips are the guest's own bookings (4.7; BookingPolicy: other people's
@@ -175,6 +180,9 @@ Route::prefix('account')->name('account.')->middleware(['auth', 'active'])->grou
         ->middleware('throttle:files')->name('trips.receipt');
     Route::post('/trips/{booking}/cancel', [AccountTripController::class, 'cancel'])->where('booking', '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}')
         ->middleware(['throttle:cancel', 'idempotent'])->name('trips.cancel');
+    // Report a problem (7.4): after the trip, within the complaint window, once; photos go to the private disk.
+    Route::post('/trips/{booking}/complaint', [AccountComplaintController::class, 'store'])->where('booking', '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}')
+        ->middleware(['throttle:complaints', 'idempotent'])->name('trips.complaint');
     Route::controller(AccountPaymentMethodController::class)->prefix('cards')->name('cards.')->middleware('throttle:cards')->group(function () {
         Route::post('/setup', 'setup')->name('setup');
         Route::post('/', 'store')->name('store');
@@ -297,7 +305,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
     // Payments, refunds and disputes (5.5): real data, read only; the CSV export is the filtered list.
     Route::get('/payments', [AdminPaymentController::class, 'index'])->name('payments.index');
     Route::get('/payments/export', [AdminPaymentController::class, 'export'])->middleware('throttle:files')->name('payments.export');
-    Route::get('/complaints', [AdminFinanceController::class, 'complaints'])->name('complaints.index');
+    // Complaints (7.4): guests' reports; resolving is sensitive (no action / deduction / refund / both / reject).
+    Route::get('/complaints', [AdminComplaintController::class, 'index'])->name('complaints.index');
+    Route::post('/complaints/{complaint}/resolve', [AdminComplaintController::class, 'resolve'])->where('complaint', $ulid)
+        ->middleware('throttle:admin-sensitive')->name('complaints.resolve');
     Route::get('/settings', [AdminSettingsController::class, 'show'])->name('settings');
     Route::put('/settings', [AdminSettingsController::class, 'update'])->middleware('throttle:admin-sensitive')->name('settings.update');
     Route::get('/audit-log', [AdminAuditLogController::class, 'index'])->name('audit.index');

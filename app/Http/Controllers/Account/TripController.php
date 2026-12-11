@@ -4,15 +4,17 @@ namespace App\Http\Controllers\Account;
 
 use App\Actions\Booking\CancelBooking;
 use App\Enums\BookingStatus;
+use App\Enums\ComplaintCategory;
 use App\Enums\PaymentIntentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Account\CancelTripRequest;
 use App\Models\Booking;
+use App\Models\BookingComplaint;
 use App\Services\CancellationPolicyService;
 use App\Services\PublicCatalog;
 use App\Services\ReceiptService;
-use App\Services\SettingsService;
 use App\Support\Booking\CancelReasons;
+use App\Support\Booking\ComplaintWindow;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,7 +27,8 @@ use Illuminate\View\View;
  * 403 (BookingPolicy). A hold that can still be paid shows with "Finish checkout"; one that ran out is not a trip.
  *
  * Since 5.4 the guest cancels a confirmed trip here (CancelBooking): the time is freed at once and the refund its
- * policy gives — less the card fee — waits for the admin's approval (D23). The problem report comes with Phase 7.
+ * policy gives — less the card fee — waits for the admin's approval (D23). Since 7.4 the guest reports a problem here
+ * after the trip (ComplaintWindow; ComplaintController) and sees what the team decided.
  */
 class TripController extends Controller
 {
@@ -35,7 +38,7 @@ class TripController extends Controller
         $trips = Booking::query()
             ->where('customer_id', $request->user()->getKey())
             ->whereIn('status', [BookingStatus::Hold, BookingStatus::Confirmed, BookingStatus::Completed, BookingStatus::Cancelled, BookingStatus::NoShow])
-            ->with(['boat.harbor', 'experience', 'refunds', 'payments' => fn ($query) => $query->where('status', PaymentIntentStatus::Succeeded)])
+            ->with(['boat.harbor', 'experience', 'refunds', 'complaint', 'payments' => fn ($query) => $query->where('status', PaymentIntentStatus::Succeeded)])
             ->orderBy('starts_at')
             ->get()
             ->reject(fn (Booking $booking) => $booking->status === BookingStatus::Hold && ! $booking->isPayable($now));
@@ -46,7 +49,7 @@ class TripController extends Controller
             'upcoming' => $trips->filter($isUpcoming)->values(),
             'past' => $trips->reject($isUpcoming)->sortByDesc(fn (Booking $booking) => $booking->starts_at->getTimestamp())->values(),
             'covers' => $trips->mapWithKeys(fn (Booking $booking) => [$booking->ulid => $this->cover($booking, $catalog)])->all(),
-            'complaintUntil' => $this->complaintWindow(...),
+            'complaintUntil' => ComplaintWindow::until(...),
         ]);
     }
 
@@ -60,10 +63,9 @@ class TripController extends Controller
         }
         abort_if($booking->status === BookingStatus::Expired, 404);
 
-        $booking->load(['boat.harbor', 'experience', 'items', 'captain', 'refunds', 'payments' => fn ($query) => $query->where('status', PaymentIntentStatus::Succeeded)]);
+        $booking->load(['boat.harbor', 'experience', 'items', 'captain', 'refunds', 'complaint.refund', 'payments' => fn ($query) => $query->where('status', PaymentIntentStatus::Succeeded)]);
         $now = CarbonImmutable::now();
         $upcoming = $booking->status === BookingStatus::Confirmed && $booking->ends_at->greaterThan($now);
-        $complaintUntil = $this->complaintWindow($booking);
 
         return view('account.trip', [
             'trip' => $booking,
@@ -73,9 +75,12 @@ class TripController extends Controller
             'cancelReasons' => CancelReasons::OPTIONS,
             'hasReceipt' => app(ReceiptService::class)->isAvailable($booking),
             'payment' => $booking->payments->last(),
-            'complaintUntil' => $complaintUntil,
-            'canReport' => $booking->status === BookingStatus::Completed && $complaintUntil->greaterThan($now),
-            'business' => config('site.business'),
+            'complaintUntil' => ComplaintWindow::until($booking),
+            'complaint' => $booking->complaint,
+            'canReport' => $booking->complaint === null && ComplaintWindow::isOpen($booking, $now),
+            'tripRan' => ComplaintWindow::tripRan($booking, $now),
+            'categories' => ComplaintCategory::options(),
+            'maxPhotos' => BookingComplaint::MAX_PHOTOS,
         ]);
     }
 
@@ -94,12 +99,6 @@ class TripController extends Controller
         [, $refund] = $cancel->byGuest($booking, $request->user(), (string) $request->validated('reason'), $request->note(), (string) $request->validated('idempotency_key'));
 
         return redirect()->route('account.trips.show', $booking)->with('status', $refund ? 'cancelled-refund-requested' : 'cancelled');
-    }
-
-    /** Problems can be reported until `complaint_window_hours` (Settings) after the trip ends (PLAN §7.6). */
-    private function complaintWindow(Booking $booking): CarbonImmutable
-    {
-        return $booking->ends_at->addHours((int) (app(SettingsService::class)->all()['complaint_window_hours'] ?? 72));
     }
 
     /** The boat's cover from the public catalog, or the placeholder when the boat isn't listed any more. */

@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A trip on a boat (PLAN §6.5). URLs use the `ulid`; people quote the `reference` (CYB-7K3P9Q). Times in UTC.
@@ -101,6 +102,12 @@ class Booking extends Model
     public function ledgerEntries(): HasMany
     {
         return $this->hasMany(LedgerEntry::class)->orderBy('id');
+    }
+
+    /** The guest's problem report about the trip (7.4; one per trip). @return HasOne<BookingComplaint, $this> */
+    public function complaint(): HasOne
+    {
+        return $this->hasOne(BookingComplaint::class);
     }
 
     /** @return HasMany<Dispute, $this> */

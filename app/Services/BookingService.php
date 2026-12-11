@@ -45,6 +45,31 @@ class BookingService
     }
 
     /**
+     * 7.3: a confirmed trip whose end time passed becomes completed (`bookings:complete`, every five minutes) — the
+     * guest can then report a problem (7.4). Each one under its row lock, checked again, with its history line.
+     *
+     * @return int trips completed
+     */
+    public function completeEndedTrips(?CarbonImmutable $now = null): int
+    {
+        $now ??= CarbonImmutable::now();
+        $done = 0;
+        foreach (Booking::query()->where('status', BookingStatus::Confirmed)->where('ends_at', '<=', $now)->orderBy('id')->pluck('id') as $id) {
+            $done += DB::transaction(function () use ($id, $now) {
+                $booking = Booking::query()->whereKey($id)->lockForUpdate()->first();
+                if ($booking?->status !== BookingStatus::Confirmed || $booking->ends_at->greaterThan($now)) {
+                    return 0;
+                }
+                $this->transition($booking, BookingStatus::Completed, null, 'The trip ended', ['completed_at' => $now]);
+
+                return 1;
+            });
+        }
+
+        return $done;
+    }
+
+    /**
      * What the admin may do with a booking's status now (4.8): let a hold go, or record how a trip went once it
      * started / ended. Cancelling (with its refund) comes with Phase 5.
      *
@@ -60,6 +85,8 @@ class BookingService
                 BookingStatus::Completed->value => $booking->ends_at->lessThanOrEqualTo($now) ? 'Completed — the trip took place' : null,
                 BookingStatus::NoShow->value => $booking->starts_at->lessThanOrEqualTo($now) ? 'No-show — the guest didn\'t come' : null,
             ]),
+            // A trip is completed by itself when it ends (7.3); the team can still record that the guest never came.
+            $booking->status === BookingStatus::Completed => [BookingStatus::NoShow->value => 'No-show — the guest didn\'t come'],
             default => [],
         };
     }

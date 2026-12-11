@@ -5,19 +5,23 @@ namespace App\Services;
 use App\Enums\BoatOwnership;
 use App\Enums\BookingItemType;
 use App\Enums\BookingStatus;
+use App\Enums\ComplaintStatus;
 use App\Enums\LedgerAccount;
 use App\Enums\LedgerEntryStatus;
 use App\Enums\LedgerEntryType;
 use App\Enums\Payee;
 use App\Enums\RefundStatus;
 use App\Models\Booking;
+use App\Models\BookingComplaint;
 use App\Models\BookingItem;
+use App\Models\Dispute;
 use App\Models\LedgerEntry;
 use App\Models\Refund;
 use App\Models\User;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Fluent;
 
 /**
@@ -35,6 +39,11 @@ use Illuminate\Support\Fluent;
  * share of the owner's earnings as the guest got back — the card fee kept counts as given back, since it pays the
  * card processor, not the owner. A refund on a trip that ran (a complaint, goodwill) is the platform's: the team
  * takes money from an owner only on purpose — a complaint deduction (7.4) or an adjustment (7.5).
+ *
+ * Pending money becomes available 72 h after the trip (`ledger:release`, hourly, 7.3) — a trip's entries together,
+ * and not while a report on it is open, a refund on it is waiting or a chargeback on it is open. A guest's report
+ * (7.4) puts the trip's earnings on hold; the admin's decision lets them go again (back to pending, released by the
+ * same job) and may take a deduction (−), released with them.
  *
  * Every entry has a unique key, so a replayed webhook or a retried job never writes it twice.
  */
@@ -111,6 +120,125 @@ final class LedgerService
         $this->write($earning->account, $booking, LedgerEntryType::RefundReversal, -$reverse, $status,
             $status === LedgerEntryStatus::Pending ? $earning->available_at : null,
             "Guest refund on trip {$booking->reference}", $key, ['refund_cents' => $refund->amount_cents, 'returned_cents' => $returned], $refund);
+    }
+
+    /**
+     * 7.3: pending money whose time has come becomes available (`ledger:release`, hourly). A trip's entries move
+     * together, under the booking's row lock — the lock a new report takes too, so a report sent at the last minute
+     * always wins. A trip waits (until a later run) while a report on it is open, a refund on it waits for the admin
+     * or the provider, or a chargeback on it is open.
+     *
+     * @return int entries released
+     */
+    public function release(?CarbonImmutable $now = null): int
+    {
+        $now ??= CarbonImmutable::now();
+        $released = 0;
+        $bookings = LedgerEntry::query()->where('status', LedgerEntryStatus::Pending)->where('available_at', '<=', $now)
+            ->whereNotNull('booking_id')->distinct()->orderBy('booking_id')->pluck('booking_id');
+        foreach ($bookings as $bookingId) {
+            $released += DB::transaction(function () use ($bookingId, $now) {
+                $booking = Booking::query()->whereKey($bookingId)->lockForUpdate()->first();
+
+                return $booking === null ? 0 : $this->releaseTrip($booking, $now);
+            });
+        }
+
+        // Money that belongs to no trip (e.g. an adjustment that waits, 7.5).
+        return $released + LedgerEntry::query()->whereNull('booking_id')->where('status', LedgerEntryStatus::Pending)
+            ->where('available_at', '<=', $now)->update(['status' => LedgerEntryStatus::Available->value, 'updated_at' => $now]);
+    }
+
+    /** Whether a trip's money must wait: an open report, a refund not finished, an open chargeback. */
+    public function releaseBlocked(Booking $booking): bool
+    {
+        return BookingComplaint::query()->where('booking_id', $booking->getKey())->where('status', ComplaintStatus::Open)->exists()
+            || Refund::query()->where('booking_id', $booking->getKey())->whereIn('status', [RefundStatus::Requested, RefundStatus::Pending])->exists()
+            || Dispute::query()->where('booking_id', $booking->getKey())->whereNotIn('status', Dispute::CLOSED)->exists();
+    }
+
+    /**
+     * 7.4: a report puts the trip's owner earnings on hold (inside ComplaintService's transaction, the booking
+     * locked) — pending or already available; money already paid out stays paid (a deduction can still be taken).
+     *
+     * @return list<int> the entries put on hold
+     */
+    public function holdForComplaint(BookingComplaint $complaint): array
+    {
+        $entries = LedgerEntry::query()->where('booking_id', $complaint->booking_id)->where('account_type', LedgerAccount::Owner)
+            ->whereIn('type', LedgerEntryType::tripTypes())->whereIn('status', [LedgerEntryStatus::Pending, LedgerEntryStatus::Available])
+            ->orderBy('id')->lockForUpdate()->get();
+        foreach ($entries as $entry) {
+            $entry->status = LedgerEntryStatus::OnHold;
+            $entry->save();
+        }
+
+        return array_map(intval(...), $entries->modelKeys());
+    }
+
+    /**
+     * 7.4: the report is decided — the entries it held go back to pending (their release time kept) and the trip is
+     * released at once when nothing else holds it; otherwise a later `ledger:release` run does it.
+     */
+    public function releaseHold(BookingComplaint $complaint, Booking $booking, ?CarbonImmutable $now = null): void
+    {
+        $now ??= CarbonImmutable::now();
+        $held = array_map(intval(...), (array) ($complaint->held_entries ?? []));
+        if ($held !== []) {
+            LedgerEntry::query()->whereKey($held)->where('booking_id', $booking->getKey())->where('status', LedgerEntryStatus::OnHold)
+                ->update(['status' => LedgerEntryStatus::Pending->value, 'updated_at' => $now]);
+        }
+        $this->releaseTrip($booking, $now);
+    }
+
+    /**
+     * 7.4: what a deduction can take at most — the trip's owner earnings (after commission and refunds).
+     */
+    public function deductibleCents(Booking $booking): int
+    {
+        return max(0, (int) LedgerEntry::query()->where('booking_id', $booking->getKey())->where('account_type', LedgerAccount::Owner)
+            ->whereIn('type', LedgerEntryType::tripTypes())->where('status', '!=', LedgerEntryStatus::Reversed)->sum('amount_cents'));
+    }
+
+    /**
+     * 7.4: a deduction after a report (inside ComplaintService's transaction). It waits with the trip's earnings
+     * (pending, the same release time) and is released with them; if they were paid out already, the owner's
+     * available balance goes below zero and their next earnings pay it back.
+     */
+    public function deduct(BookingComplaint $complaint, Booking $booking, int $cents, User $admin, string $note): LedgerEntry
+    {
+        $earning = LedgerEntry::query()->where('booking_id', $booking->getKey())->where('account_type', LedgerAccount::Owner)
+            ->where('type', LedgerEntryType::Earning)->firstOrFail();
+        $availableAt = $earning->available_at ?? CarbonImmutable::now();
+
+        return $this->write($earning->account, $booking, LedgerEntryType::Deduction, -$cents, LedgerEntryStatus::Pending, $availableAt,
+            "Complaint on trip {$booking->reference}: ".$note, 'complaint:'.$complaint->getKey().':deduction', ['complaint' => $complaint->ulid], by: $admin, complaint: $complaint);
+    }
+
+    /**
+     * The owner earnings each report holds now (for the owner's and the admin's complaint screens).
+     *
+     * @param  Collection<int, BookingComplaint>  $complaints
+     * @return array<int, int> complaint id => cents on hold
+     */
+    public function heldFor(Collection $complaints): array
+    {
+        $ids = $complaints->flatMap(fn (BookingComplaint $complaint) => (array) ($complaint->held_entries ?? []))->map(intval(...))->unique()->values()->all();
+        $held = $ids === [] ? collect() : LedgerEntry::query()->whereKey($ids)->where('status', LedgerEntryStatus::OnHold)->pluck('amount_cents', 'id');
+
+        return $complaints->mapWithKeys(fn (BookingComplaint $complaint) => [$complaint->getKey() => (int) collect((array) ($complaint->held_entries ?? []))
+            ->sum(fn ($id) => (int) ($held[(int) $id] ?? 0))])->all();
+    }
+
+    /** What the owner earned from trips that already ran, after commission, refunds and deductions (the dashboard). */
+    public function earnedToDate(User $user, LedgerAccount $account = LedgerAccount::Owner, ?CarbonImmutable $now = null): int
+    {
+        $now ??= CarbonImmutable::now();
+
+        return (int) LedgerEntry::query()->of($user, $account)->where('status', '!=', LedgerEntryStatus::Reversed)
+            ->where('type', '!=', LedgerEntryType::Payout)
+            ->where(fn ($query) => $query->whereNull('booking_id')->orWhereHas('booking', fn ($trip) => $trip->where('ends_at', '<=', $now)))
+            ->sum('amount_cents');
     }
 
     /**
@@ -196,19 +324,31 @@ final class LedgerService
         return $rows->sortByDesc(fn (Fluent $row) => $row->date->getTimestamp())->values();
     }
 
+    /** One trip's pending money whose time has come → available, unless something holds it (the booking is locked). */
+    private function releaseTrip(Booking $booking, CarbonImmutable $now): int
+    {
+        if ($this->releaseBlocked($booking)) {
+            return 0;
+        }
+
+        return LedgerEntry::query()->where('booking_id', $booking->getKey())->where('status', LedgerEntryStatus::Pending)
+            ->where('available_at', '<=', $now)->update(['status' => LedgerEntryStatus::Available->value, 'updated_at' => $now]);
+    }
+
     private function key(Booking $booking, string $part): string
     {
         return 'booking:'.$booking->getKey().':'.$part;
     }
 
     /** @param  array<string, mixed>  $meta */
-    private function write(User $account, ?Booking $booking, LedgerEntryType $type, int $cents, LedgerEntryStatus $status, ?CarbonImmutable $availableAt, string $description, string $key, array $meta, ?Refund $refund = null, ?User $by = null): LedgerEntry
+    private function write(User $account, ?Booking $booking, LedgerEntryType $type, int $cents, LedgerEntryStatus $status, ?CarbonImmutable $availableAt, string $description, string $key, array $meta, ?Refund $refund = null, ?User $by = null, ?BookingComplaint $complaint = null): LedgerEntry
     {
         return tap((new LedgerEntry)->forceFill([
             'account_type' => LedgerAccount::Owner,
             'account_id' => $account->getKey(),
             'booking_id' => $booking?->getKey(),
             'refund_id' => $refund?->getKey(),
+            'complaint_id' => $complaint?->getKey(),
             'type' => $type,
             'amount_cents' => $cents,
             'status' => $status,

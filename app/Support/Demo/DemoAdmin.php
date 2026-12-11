@@ -3,7 +3,9 @@
 namespace App\Support\Demo;
 
 use App\Enums\BoatStatus;
+use App\Enums\ComplaintStatus;
 use App\Models\Boat;
+use App\Models\BookingComplaint;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Fluent;
@@ -180,12 +182,6 @@ class DemoAdmin
         return collect(config('demo_admin.audit'))->map(fn (array $a) => new Fluent([...$a, 'at' => $this->ago($a['hours_ago'])]));
     }
 
-    /** @return Collection<int, Fluent> */
-    public function complaints(): Collection
-    {
-        return $this->owner->complaints();
-    }
-
     /** Numbers for the dashboard. @return array<string, mixed> */
     public function stats(): array
     {
@@ -203,7 +199,7 @@ class DemoAdmin
             'actions' => [
                 ['clipboard-check', 'Listings to review', Boat::query()->where('status', BoatStatus::PendingReview)->count(), route('admin.listings.index')], // real since 6.4
                 ['landmark', 'Withdrawals to approve', $this->withdrawals()->where('status', 'requested')->count(), route('admin.payouts.index')],
-                ['message-square-warning', 'Open complaints', $this->complaints()->where('is_open', true)->count(), route('admin.complaints.index')],
+                ['message-square-warning', 'Open complaints', BookingComplaint::query()->where('status', ComplaintStatus::Open)->count(), route('admin.complaints.index')], // real since 7.4
                 ['ship-wheel', 'Trips without a captain', $bookings->where('is_upcoming', true)->whereNull('captain')->count(), route('admin.bookings.index', ['captain' => 'none'])],
                 ['credit-card', 'Failed charges', $this->payments()->where('status', 'failed')->count(), route('admin.payments.index')],
                 ['mail', 'New messages', $this->messages()->where('status', 'new')->count(), route('admin.inbox.index')],

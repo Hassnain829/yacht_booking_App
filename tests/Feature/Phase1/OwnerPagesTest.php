@@ -11,7 +11,7 @@ use Tests\TestCase;
 /**
  * Phase 1.4 — owner screens (demo owner, no login yet). Phase 2 adds: guest → login, customer → 403/redirect.
  * My boats and the List Your Boat wizard are real since 6.1 / 6.2; the dashboard, bookings and calendar since 6.6
- * (tests in Phase6); earnings and payouts since 7.1 / 7.2 (tests in Phase7). Complaints stay demo until 7.4.
+ * (tests in Phase6); earnings and payouts since 7.1 / 7.2 (tests in Phase7). Complaints since 7.4 (Phase7/ComplaintTest).
  */
 class OwnerPagesTest extends TestCase
 {
@@ -38,7 +38,7 @@ class OwnerPagesTest extends TestCase
             'calendar' => ['/owner/calendar', 'Calendar', ['Your calendar opens after approval']],
             'earnings' => ['/owner/earnings', 'Earnings', ['How earnings work', 'Statement', 'first trip']], // real since 7.2: Phase7/LedgerTest
             'payouts' => ['/owner/payouts', 'Payouts', ['Request a withdrawal', 'Turn on two-factor login', 'No payouts yet']], // real since 7.1: Phase7/PayoutAccountTest
-            'complaints' => ['/owner/complaints', 'Complaints', ['Cleanliness', 'Send response', '$150.00 deducted']],
+            'complaints' => ['/owner/complaints', 'Complaints', ['No complaints', '72 hours after a trip']], // real since 7.4: Phase7/ComplaintTest
         ];
     }
 
@@ -71,15 +71,6 @@ class OwnerPagesTest extends TestCase
         $this->get('/owner/bookings?tab[]=past')->assertOk()->assertSee('No upcoming bookings');
         $this->get('/owner/bookings?tab=cancelled')->assertOk()->assertSee('No cancelled bookings');
         $this->get('/owner/calendar?boat[]=x')->assertOk();
-    }
-
-    public function test_guest_text_in_complaints_is_escaped(): void
-    {
-        $complaints = config('demo_owner.complaints');
-        $complaints[0]['description'] = '<img src=x onerror=alert(1)>';
-        config(['demo_owner.complaints' => $complaints]);
-
-        $this->get('/owner/complaints')->assertOk()->assertDontSee('<img src=x', false)->assertSee('&lt;img src=x onerror=alert(1)&gt;', false);
     }
 
     public function test_dev_only_owner_links_point_to_real_routes(): void

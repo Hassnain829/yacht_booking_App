@@ -8,7 +8,7 @@
     $card = $paid?->card_last4 ? ucfirst((string) $paid->card_brand).' •••• '.$paid->card_last4 : 'your card';
     $isHold = $status === App\Enums\BookingStatus::Hold;
     $isUpcoming = in_array($status, [App\Enums\BookingStatus::Hold, App\Enums\BookingStatus::Confirmed], true) && $trip->ends_at->isFuture();
-    $canReport = $status === App\Enums\BookingStatus::Completed && $complaintUntil->isFuture();
+    $canReport = $trip->complaint === null && App\Support\Booking\ComplaintWindow::isOpen($trip); // 7.4: once, after the trip
     [$label, $class] = match ($status) {
         App\Enums\BookingStatus::Hold => ['Awaiting payment', 'bg-amber-100 text-amber-800'],
         App\Enums\BookingStatus::Confirmed => $isUpcoming ? ['Confirmed', 'bg-emerald-100 text-emerald-800'] : ['Trip ended', 'bg-navy-100 text-navy-700'],

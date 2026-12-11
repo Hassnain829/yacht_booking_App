@@ -18,6 +18,13 @@ Schedule::command('queue:work --stop-when-empty --tries=3 --max-time=55')->every
 // Holds that ran out become expired and their open payment forms are cancelled (PLAN §7.3, 4.5).
 Schedule::command('bookings:expire-holds')->everyMinute()->withoutOverlapping();
 
+// Trips that ended become completed (7.3), so the guest can report a problem for the next 72 hours (7.4).
+Schedule::command('bookings:complete')->everyFiveMinutes()->withoutOverlapping();
+
+// The owners' 72-hour release (7.3): pending earnings become available, unless a report, a refund waiting or a
+// chargeback holds the trip.
+Schedule::command('ledger:release')->hourly()->withoutOverlapping();
+
 // The nightly payments check (5.5): stuck payments and refunds asked again, missing card fees filled in, problems
 // emailed to the business. 3:30 AM Chicago time, when nobody is booking.
 Schedule::command('payments:reconcile')->dailyAt('03:30')->timezone('America/Chicago')->withoutOverlapping();

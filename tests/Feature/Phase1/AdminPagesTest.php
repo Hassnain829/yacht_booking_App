@@ -46,7 +46,7 @@ class AdminPagesTest extends TestCase
             'inbox' => ['/admin/inbox', 'Inbox', 'Company outing for 35 people'],
             'payouts' => ['/admin/payouts', 'Payouts', 'PO-9C4T2X'],
             'payments' => ['/admin/payments', 'Payments', 'Card payments, refunds and disputes'],
-            'complaints' => ['/admin/complaints', 'Complaints', 'Cleanliness'],
+            'complaints' => ['/admin/complaints', 'Complaints', 'No open complaints'], // real since 7.4: Phase7/ComplaintTest
             'promo codes' => ['/admin/promo-codes', 'Promo codes', 'Add a promo code'],
             'add promo code' => ['/admin/promo-codes/create', 'Promo codes', 'Uses per guest'],
             'experiences' => ['/admin/experiences', 'Experiences', 'Add an experience'],

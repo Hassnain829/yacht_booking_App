@@ -10,7 +10,8 @@
     Trip detail (PLAN 4.7): the guest's own booking, in the Phase 1 design. The refund preview comes from the policy
     the trip was booked under, less the card processing fee (CancellationPolicyService, D23). Since 5.4 the guest
     cancels here (the dialog posts to account.trips.cancel); the refund waits for the team's approval and its state
-    shows on this page. The problem report (Phase 7) isn't built yet: that box says how to reach the team.
+    shows on this page. Since 7.4 the guest reports a problem after the trip (the form posts through lib/http.js with
+    its photos; one report per trip) and then sees the team's decision here.
 --}}
 @php
     $tz = config('app.display_timezone');
@@ -116,15 +117,47 @@
                     </section>
                 @endif
 
-                {{-- Report a problem (within the complaint window after the trip) --}}
-                @if ($canReport)
+                {{-- Report a problem (7.4): after the trip, within the complaint window, once; then what the team decided --}}
+                @if ($complaint)
+                    @php
+                        $rejected = $complaint->status === App\Enums\ComplaintStatus::Rejected;
+                    @endphp
+                    <section id="report" class="scroll-mt-28 rounded-3xl bg-white p-6 shadow-xs ring-1 ring-navy-100 md:p-7" aria-labelledby="report-title">
+                        <h2 id="report-title" class="text-lg font-extrabold text-navy-950">Your report</h2>
+                        <p class="mt-1 text-sm text-navy-500">{{ $complaint->category->label() }} · sent {{ $complaint->opened_at->setTimezone($tz)->format('M j \a\t g:i A') }}</p>
+                        @if ($complaint->isOpen())
+                            <div class="mt-5 rounded-2xl bg-amber-50 p-5 text-sm text-amber-900 ring-1 ring-amber-200" role="status">
+                                <p class="font-bold">Our team is looking into it</p>
+                                <p class="mt-1">We reply by email within 1 business day.</p>
+                            </div>
+                        @else
+                            <div @class(['mt-5 rounded-2xl p-5 text-sm ring-1', 'bg-navy-50/70 text-navy-800 ring-navy-100' => $rejected, 'bg-emerald-50 text-emerald-900 ring-emerald-200' => ! $rejected])>
+                                <p class="font-bold">{{ $rejected ? 'We looked into it' : 'Resolved' }} · {{ $complaint->resolved_at?->setTimezone($tz)->format('M j, Y') }}</p>
+                                <p class="mt-1 whitespace-pre-line leading-relaxed">{{ $complaint->resolution_note }}</p>
+                                @if ($complaint->refund)
+                                    <p class="mt-2 font-semibold">Refund of {{ money($complaint->refund->amount_cents, 'always') }} to {{ $card }} · {{ $complaint->refund->status->label() }}</p>
+                                @endif
+                            </div>
+                        @endif
+                    </section>
+                @elseif ($canReport)
                     <section id="report" class="scroll-mt-28 rounded-3xl bg-white p-6 shadow-xs ring-1 ring-navy-100 md:p-7" aria-labelledby="report-title">
                         <h2 id="report-title" class="text-lg font-extrabold text-navy-950">Report a problem</h2>
                         <p class="mt-1 text-sm text-navy-500">Something wasn't right about the boat or the trip? Tell us by {{ $complaintUntil->setTimezone($tz)->format('D, M j \a\t g:i A') }} and our team will look into it within 1 business day.</p>
-                        <p class="mt-4 flex items-start gap-2 rounded-2xl bg-navy-50/70 p-4 text-sm text-navy-700"><i data-lucide="message-circle" class="mt-0.5 h-4 w-4 shrink-0 text-brass-500"></i><span>Call {{ $business['phone'] }} or email {{ $business['email'] }} with your reference <span class="whitespace-nowrap">{{ $trip->reference }}</span> and a few words about what happened. Photos help.</span></p>
+                        <form class="mt-5 space-y-5" id="report-form" novalidate data-max-photos="{{ $maxPhotos }}" data-action="{{ route('account.trips.complaint', $trip) }}">
+                            <x-form.select name="category" id="report-category" label="What went wrong?" :options="$categories" placeholder="Choose a category" required />
+                            <x-form.textarea name="description" id="report-description" label="Describe what happened" rows="5" maxlength="2000" required placeholder="What happened, and when? The more detail, the faster we can help." />
+                            <div>
+                                <label for="report-photos" class="text-sm font-bold text-navy-800">Photos <span class="font-normal text-navy-400">(optional, up to {{ $maxPhotos }})</span></label>
+                                <input id="report-photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple class="mt-2 block w-full rounded-xl border border-dashed border-navy-200 bg-navy-50/50 p-3 text-sm text-navy-600 file:mr-4 file:rounded-full file:border-0 file:bg-navy-950 file:px-4 file:py-2 file:text-xs file:font-bold file:text-white">
+                                <p class="mt-1.5 text-xs text-navy-400">JPG, PNG or WEBP, up to 10 MB each. Only our team and the boat's owner can see them.</p>
+                            </div>
+                            <p class="hidden rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 ring-1 ring-red-200" data-report-error role="alert"></p>
+                            <x-button type="submit" variant="dark">Send report</x-button>
+                        </form>
                     </section>
-                @elseif ($status === App\Enums\BookingStatus::Completed)
-                    <p class="flex items-start gap-2 rounded-2xl bg-white p-5 text-sm text-navy-500 ring-1 ring-navy-100"><i data-lucide="info" class="h-5 w-5 shrink-0 text-navy-400"></i>The window to report a problem closed on {{ $complaintUntil->setTimezone($tz)->format('M j') }}. Still need help? <a href="{{ route('contact') }}" class="font-bold text-navy-950 underline-offset-2 hover:underline">Contact us</a>.</p>
+                @elseif ($tripRan)
+                    <p class="flex items-start gap-2 rounded-2xl bg-white p-5 text-sm text-navy-500 ring-1 ring-navy-100"><i data-lucide="info" class="h-5 w-5 shrink-0 text-navy-400"></i><span>The window to report a problem closed on {{ $complaintUntil->setTimezone($tz)->format('M j') }}. Still need help? <a href="{{ route('contact') }}" class="font-bold text-navy-950 underline-offset-2 hover:underline">Contact us</a>.</span></p>
                 @endif
             </div>
 

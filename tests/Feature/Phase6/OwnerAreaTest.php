@@ -10,6 +10,7 @@ use App\Models\Boat;
 use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\User;
+use App\Services\LedgerService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -63,7 +64,11 @@ class OwnerAreaTest extends TestCase
         $this->get('/owner/bookings?tab=past')->assertSee($done->reference)->assertSee('Available');
         $this->get('/owner/bookings?tab=cancelled')->assertSee('Cancelled by the guest');
 
-        $this->get('/owner')->assertOk()->assertSee('Marcus Reed')->assertSee('You have 1 upcoming booking.')->assertSee('$900.00'); // 1,000 − 20% + 100
+        // Since 7.3 the dashboard's earnings are the ledger's: the trip that ran (1,000 − 20% + 100), not the upcoming one.
+        $this->get('/owner')->assertOk()->assertSee('Marcus Reed')->assertSee('You have 1 upcoming booking.')->assertSee('$0.00');
+        app(LedgerService::class)->recordBooking($done);
+        app(LedgerService::class)->recordBooking($upcoming);
+        $this->get('/owner')->assertOk()->assertSee('$900.00');
         $calendar = $this->get('/owner/calendar')->assertOk();
         $this->assertStringContainsString($upcoming->reference, html_entity_decode($calendar->getContent(), ENT_QUOTES));
         $this->assertStringNotContainsString('jordan.private', $calendar->getContent());

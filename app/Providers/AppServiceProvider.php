@@ -8,6 +8,7 @@ use App\Models\Amenity;
 use App\Models\Boat;
 use App\Models\BoatInsurance;
 use App\Models\Booking;
+use App\Models\BookingComplaint;
 use App\Models\CancellationPolicy;
 use App\Models\Captain;
 use App\Models\Experience;
@@ -124,6 +125,7 @@ class AppServiceProvider extends ServiceProvider
             'booking' => Booking::class,
             'promo_code' => PromoCode::class,
             'boat_insurance' => BoatInsurance::class, // its certificate of insurance (6.3)
+            'booking_complaint' => BookingComplaint::class, // a guest's report photos (7.4)
         ]);
     }
 
@@ -168,6 +170,9 @@ class AppServiceProvider extends ServiceProvider
         // Owner money (Phase 7): the payout account (Stripe links, a password each time it is asked) and its status.
         RateLimiter::for('payout-account', fn (Request $request) => Limit::perMinute(6)->by($perVisitor($request)));
         RateLimiter::for('payout-status', fn (Request $request) => Limit::perMinute(20)->by($perVisitor($request)));
+        // Guests' problem reports (7.4): sending one (with photos), and the owner's response.
+        RateLimiter::for('complaints', fn (Request $request) => Limit::perMinute(5)->by($perVisitor($request)));
+        RateLimiter::for('complaint-response', fn (Request $request) => Limit::perMinute(10)->by($perVisitor($request)));
 
         // Files: uploads (listing photos, documents, complaint photos — Phases 3.4, 6, 7) and opening a private file.
         RateLimiter::for('uploads', fn (Request $request) => Limit::perMinute(30)->by($perVisitor($request)));

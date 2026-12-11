@@ -25,7 +25,7 @@ class LedgerEntry extends Model
     use HasUlids;
 
     /** Fixed once written. */
-    private const LOCKED = ['account_type', 'account_id', 'booking_id', 'refund_id', 'type', 'amount_cents', 'idempotency_key', 'created_by'];
+    private const LOCKED = ['account_type', 'account_id', 'booking_id', 'refund_id', 'complaint_id', 'type', 'amount_cents', 'idempotency_key', 'created_by'];
 
     protected static function booted(): void
     {
@@ -57,6 +57,12 @@ class LedgerEntry extends Model
     public function booking(): BelongsTo
     {
         return $this->belongsTo(Booking::class);
+    }
+
+    /** @return BelongsTo<BookingComplaint, $this> the report a deduction came from (7.4) */
+    public function complaint(): BelongsTo
+    {
+        return $this->belongsTo(BookingComplaint::class, 'complaint_id');
     }
 
     /** @return BelongsTo<Refund, $this> */
