@@ -13,16 +13,17 @@
     $status = $profile->connect_status;
     $paused = $profile->payouts_paused;
     $min = $money['min_withdrawal_cents'];
+    $tz = config('app.display_timezone');
+    $destination = $account ? $account->bank.' •••• '.$account->last4 : null;
     $checks = [
         [(bool) $account, 'Payout account connected'],
         [(bool) $profile->two_factor, 'Two-factor authentication turned on'],
         [$balances['available'] >= $min, 'At least '.money($min, 'never').' available'],
         [! $paused, 'Payouts active'],
     ];
-    $statusClass = [
-        'requested' => 'bg-amber-100 text-amber-800', 'approved' => 'bg-navy-100 text-navy-700', 'processing' => 'bg-navy-100 text-navy-700',
-        'paid' => 'bg-emerald-100 text-emerald-800', 'rejected' => 'bg-red-100 text-red-700', 'on_hold' => 'bg-amber-100 text-amber-800', 'failed' => 'bg-red-100 text-red-700',
-    ];
+    if ($openPayout) {
+        $checks[] = [false, 'No other withdrawal in progress'];
+    }
 @endphp
 
 @if ($profile->two_factor)
@@ -35,6 +36,22 @@
                 <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                     <x-button type="button" variant="outline" data-close-dialog>Cancel</x-button>
                     <x-button type="submit" variant="dark" icon="arrow-right">Continue to Stripe</x-button>
+                </div>
+            </form>
+        </dialog>
+        {{-- 7.5: every withdrawal is confirmed with the password (3-hour window) and a fresh two-factor code. --}}
+        <dialog id="withdraw-dialog" aria-labelledby="withdraw-dialog-title" class="m-auto w-[calc(100%-2rem)] max-w-lg rounded-3xl bg-white p-0 text-navy-900 shadow-2xl backdrop:bg-navy-950/60">
+            <form class="p-6 md:p-8" novalidate data-withdraw-confirm>
+                <h2 id="withdraw-dialog-title" class="font-display text-3xl text-navy-950">Confirm your withdrawal</h2>
+                <p class="mt-3 text-sm leading-relaxed text-navy-600">Withdraw <strong class="font-bold text-navy-950" data-withdraw-summary></strong>@if ($account) to {{ $account->bank }} <span class="whitespace-nowrap">•••• {{ $account->last4 }}</span>@endif. Our team reviews it before it is sent.</p>
+                <div @class(['mt-5', 'hidden' => ! $withdraw['password']]) data-withdraw-password>
+                    <x-form.password name="password" id="f-withdraw-password" label="Your password" autocomplete="current-password" maxlength="128" :required="false" />
+                </div>
+                <x-form.input name="code" id="f-withdraw-code" label="Two-factor code" required class="mt-5" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" hint="The 6-digit code from your authenticator app." />
+                <p class="mt-4 hidden text-sm font-semibold text-red-600" data-withdraw-error role="alert"></p>
+                <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                    <x-button type="button" variant="outline" data-close-dialog>Cancel</x-button>
+                    <x-button type="submit" variant="dark" icon="arrow-right">Request withdrawal</x-button>
                 </div>
             </form>
         </dialog>
@@ -59,8 +76,15 @@
                     <p class="mt-1 text-xs text-white/60">Pending: {{ money($balances['pending'], 'always') }} · On hold: {{ money($balances['on_hold'], 'always') }}</p>
                 </div>
 
+                @if ($openPayout)
+                    <p class="mt-5 flex items-start gap-2 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200" role="status" data-withdraw-open>
+                        <i data-lucide="hourglass" class="h-4 w-4 shrink-0"></i>
+                        <span>Your withdrawal of <strong class="font-bold">{{ money($openPayout->amount_cents, 'always') }}</strong> ({{ $openPayout->reference }}) is with our team. You can ask for the next one once it is sent.</span>
+                    </p>
+                @endif
+
                 <form id="withdraw-form" class="mt-6" novalidate
-                      data-withdraw="{{ json_encode(['available' => $balances['available'], 'min' => $min, 'enabled' => $canWithdraw, 'method' => $account ? $account->bank.' •••• '.$account->last4 : null]) }}">
+                      data-withdraw="{{ json_encode(['available' => $balances['available'], 'min' => $min, 'enabled' => $canWithdraw, 'url' => $withdraw['url'], 'password' => $withdraw['password']]) }}">
                     <label for="withdraw-amount" class="text-sm font-bold text-navy-800">Amount (USD)</label>
                     <div class="relative mt-2">
                         <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-navy-400">$</span>
@@ -68,7 +92,7 @@
                                class="w-full rounded-xl border border-navy-200 bg-white py-3.5 pl-8 pr-28 text-sm text-navy-950 focus:border-navy-950 focus:outline-hidden focus:ring-4 focus:ring-navy-100 disabled:bg-navy-50" aria-describedby="withdraw-help">
                         <button type="button" data-withdraw-all @disabled(! $canWithdraw) class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-navy-50 px-3 py-2 text-xs font-bold text-navy-700 hover:bg-navy-100 disabled:opacity-40">Withdraw all</button>
                     </div>
-                    <p id="withdraw-help" class="mt-1.5 text-xs text-navy-400">Minimum {{ money($min, 'never') }}. Sent to {{ $account ? $account->bank.' •••• '.$account->last4 : 'your payout account' }}.</p>
+                    <p id="withdraw-help" class="mt-1.5 text-xs text-navy-400">Minimum {{ money($min, 'never') }}. Sent to @if ($account){{ $account->bank }} <span class="whitespace-nowrap">•••• {{ $account->last4 }}</span>@else your payout account @endif.</p>
                     <x-button type="submit" variant="primary" size="block" class="mt-5" :disabled="! $canWithdraw">Request withdrawal</x-button>
                     <p class="mt-3 flex items-start gap-2 text-xs leading-relaxed text-navy-500"><i data-lucide="lock" class="h-4 w-4 shrink-0 text-brass-500"></i>You'll confirm with your password and two-factor code. Our team usually approves withdrawals within 1 business day.</p>
                 </form>
@@ -126,12 +150,15 @@
             <h2 id="history-title" class="border-b border-navy-100 px-6 py-5 text-lg font-extrabold text-navy-950 md:px-7">Payout history</h2>
             <ul class="divide-y divide-navy-100" id="payout-history">
                 @forelse ($payouts as $payout)
-                    <li class="grid gap-x-4 gap-y-1 px-6 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center md:px-7">
+                    <li id="payout-{{ $payout->ulid }}" class="grid gap-x-4 gap-y-1 px-6 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center md:px-7">
                         <div class="min-w-0">
-                            <p class="text-sm font-bold text-navy-950">{{ money($payout->amount_cents, 'always') }} <span class="font-semibold text-navy-400">· {{ $payout->ref }}</span></p>
-                            <p class="mt-0.5 text-xs text-navy-500">Requested {{ $payout->requested_at->format('M j, Y') }}@if ($payout->paid_at) · paid {{ $payout->paid_at->format('M j, Y') }}@endif · {{ $payout->method }} · {{ $payout->trips }} {{ Str::plural('trip', $payout->trips) }}</p>
+                            <p class="text-sm font-bold text-navy-950">{{ money($payout->amount_cents, 'always') }} <span class="font-semibold text-navy-400">· {{ $payout->reference }}</span></p>
+                            <p class="mt-0.5 text-xs text-navy-500">Requested {{ $payout->requested_at->setTimezone($tz)->format('M j, Y') }}@if ($payout->paid_at) · paid {{ $payout->paid_at->setTimezone($tz)->format('M j, Y') }}@endif · {{ $payout->status === App\Enums\PayoutStatus::Paid && $payout->method === App\Enums\PayoutMethod::Manual ? 'Bank transfer' : ($payout->destination ?? 'Your payout account') }}</p>
+                            @if ($payout->owner_note && in_array($payout->status, [App\Enums\PayoutStatus::OnHold, App\Enums\PayoutStatus::Rejected], true))
+                                <p class="mt-1 text-xs text-navy-600"><span class="font-bold">Our note:</span> {{ $payout->owner_note }}</p>
+                            @endif
                         </div>
-                        <span class="justify-self-start rounded-full px-2.5 py-0.5 text-[11px] font-bold sm:justify-self-end {{ $statusClass[$payout->status] ?? 'bg-navy-100 text-navy-700' }}">{{ ucfirst(str_replace('_', ' ', $payout->status)) }}</span>
+                        <span class="justify-self-start rounded-full px-2.5 py-0.5 text-[11px] font-bold sm:justify-self-end {{ $payout->status->badge() }}">{{ $payout->status->ownerLabel() }}</span>
                     </li>
                 @empty
                     <li class="px-6 py-10 text-center text-sm text-navy-500" data-empty>No payouts yet.</li>

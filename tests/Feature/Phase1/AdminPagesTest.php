@@ -44,7 +44,7 @@ class AdminPagesTest extends TestCase
             'add captain' => ['/admin/captains/create', 'Captains', 'Passengers allowed'],
             'users' => ['/admin/users', 'Users', 'Everyone'],
             'inbox' => ['/admin/inbox', 'Inbox', 'Company outing for 35 people'],
-            'payouts' => ['/admin/payouts', 'Payouts', 'PO-9C4T2X'],
+            'payouts' => ['/admin/payouts', 'Payouts', 'No withdrawals waiting'],
             'payments' => ['/admin/payments', 'Payments', 'Card payments, refunds and disputes'],
             'complaints' => ['/admin/complaints', 'Complaints', 'No open complaints'], // real since 7.4: Phase7/ComplaintTest
             'promo codes' => ['/admin/promo-codes', 'Promo codes', 'Add a promo code'],
@@ -88,7 +88,8 @@ class AdminPagesTest extends TestCase
     {
         $html = $this->get('/admin/payouts')->assertOk()->getContent();
 
-        $this->assertSame(substr_count($html, 'data-demo-form'), substr_count($html, 'name="reason"'), 'Every payout action has a reason field');
+        $this->assertSame(substr_count($html, 'name="dialog"'), substr_count($html, 'name="reason"'), 'Every payout action has a reason field');
+        $this->assertStringNotContainsString('data-demo-form', $html);
         $this->assertStringContainsString('minlength="10"', $html);
         $this->assertStringContainsString('recorded in the audit log', $html);
     }

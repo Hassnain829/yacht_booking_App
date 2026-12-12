@@ -111,7 +111,7 @@ class PayoutAccountTest extends TestCase
         $this->assertTrue($profile->canReceivePayouts());
         $this->assertNotNull($profile->connected_at);
         Notification::assertSentTo($this->owner, PayoutAccountChanged::class, fn ($n) => $n->kind === PayoutAccountChanged::CONNECTED);
-        $this->get('/owner/payouts')->assertOk()->assertSee(FakePayoutGateway::BANK.' •••• 6789')->assertSee('Manage on Stripe');
+        $this->get('/owner/payouts')->assertOk()->assertSeeText(FakePayoutGateway::BANK.' •••• 6789')->assertSee('Manage on Stripe');
         $this->actingAs($this->owner->fresh())->get('/owner')->assertOk()->assertDontSee('Incomplete'); // a new request loads the user again
 
         $this->postJson('/owner/payouts/stripe-dashboard', [])->assertOk()->assertJsonPath('data.url', route('owner.payouts.index', ['connect' => 'dashboard']));

@@ -2,9 +2,13 @@
 
 namespace App\Services\Payments;
 
+use App\Enums\PlatformPayoutStatus;
 use App\Models\User;
+use App\Support\Payments\BankPayout;
 use App\Support\Payments\ConnectedAccount;
+use App\Support\Payments\PlatformBalance;
 use App\Support\Payments\ProviderEvent;
+use Carbon\CarbonImmutable;
 use Stripe\Account;
 use Stripe\Exception\SignatureVerificationException;
 use Stripe\StripeClient;
@@ -19,12 +23,17 @@ use UnexpectedValueException;
  * and keeps the 1099 forms (the Express dashboard).
  *
  * Connect events arrive on their own webhook endpoint, signed with its own secret.
+ *
+ * 7.5: an approved withdrawal is a Transfer to the owner's account (Stripe then pays their bank on the account's own
+ * schedule). D27: the platform's share goes to the business bank with a Payout from our own balance — the bank is
+ * whatever the Stripe Dashboard has (our payout schedule there must be manual).
  */
 class StripePayoutGateway implements PayoutGateway
 {
     public function __construct(
         private StripeClient $stripe,
         private ?string $webhookSecret,
+        private string $currency = 'usd',
     ) {}
 
     public function name(): string
@@ -78,6 +87,42 @@ class StripePayoutGateway implements PayoutGateway
         $account = $event->account ?? ($object instanceof Account ? $object->id : ($data['account'] ?? null));
 
         return new ProviderEvent($event->id, $event->type, null, $event->toArray(), $data, is_string($account) ? $account : null);
+    }
+
+    public function transfer(string $accountId, int $amountCents, string $idempotencyKey, array $metadata): string
+    {
+        return $this->stripe->transfers->create([
+            'amount' => $amountCents,
+            'currency' => $this->currency,
+            'destination' => $accountId,
+            'description' => 'Withdrawal '.($metadata['payout'] ?? ''),
+            'metadata' => $metadata,
+        ], ['idempotency_key' => $idempotencyKey])->id;
+    }
+
+    public function balance(): PlatformBalance
+    {
+        $balance = $this->stripe->balance->retrieve();
+        $sum = fn ($funds) => (int) collect($funds ?? [])->filter(fn ($fund) => ($fund->currency ?? null) === $this->currency)->sum(fn ($fund) => (int) ($fund->amount ?? 0));
+
+        return new PlatformBalance($sum($balance->available), $sum($balance->pending));
+    }
+
+    public function payoutToBank(int $amountCents, string $idempotencyKey, array $metadata): BankPayout
+    {
+        $payout = $this->stripe->payouts->create([
+            'amount' => $amountCents,
+            'currency' => $this->currency,
+            'description' => 'Platform share',
+            'metadata' => $metadata,
+        ], ['idempotency_key' => $idempotencyKey]);
+
+        return new BankPayout(
+            $payout->id,
+            PlatformPayoutStatus::fromStripe(is_string($payout->status ?? null) ? $payout->status : null),
+            is_int($payout->arrival_date ?? null) ? CarbonImmutable::createFromTimestamp($payout->arrival_date) : null,
+            is_string($payout->failure_message ?? null) ? mb_substr($payout->failure_message, 0, 255) : null,
+        );
     }
 
     private function toAccount(Account $account): ConnectedAccount

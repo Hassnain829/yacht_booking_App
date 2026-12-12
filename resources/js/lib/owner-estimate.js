@@ -1,6 +1,6 @@
 /**
  * Owner earnings ESTIMATE for the wizard's Pricing step (display only — the server calculates the real
- * amounts). Same rules as App\Support\Demo\DemoOwner::charterCents() and PLAN §7.5:
+ * amounts — QuoteService and the ledger). The rules of PLAN §7.5:
  *
  *   weekend rate = hourly × (1 + markup), rounded to whole dollars (Fri–Sun)
  *   charter      = fixed price for that duration, else rate × hours

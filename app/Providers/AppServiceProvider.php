@@ -14,6 +14,8 @@ use App\Models\Captain;
 use App\Models\Experience;
 use App\Models\Harbor;
 use App\Models\Media;
+use App\Models\Payout;
+use App\Models\PlatformPayout;
 use App\Models\PromoCode;
 use App\Models\Setting;
 use App\Models\User;
@@ -73,6 +75,7 @@ class AppServiceProvider extends ServiceProvider
                 return new StripePayoutGateway(
                     new StripeClient((string) config('payments.stripe.secret')),
                     config('payments.stripe.connect_webhook_secret'),
+                    (string) config('payments.currency', 'usd'),
                 );
             }
             if ($this->app->isProduction()) {
@@ -126,6 +129,8 @@ class AppServiceProvider extends ServiceProvider
             'promo_code' => PromoCode::class,
             'boat_insurance' => BoatInsurance::class, // its certificate of insurance (6.3)
             'booking_complaint' => BookingComplaint::class, // a guest's report photos (7.4)
+            'payout' => Payout::class, // a withdrawal (7.5), in the audit log
+            'platform_payout' => PlatformPayout::class, // "Pay out my share" (D27), in the audit log
         ]);
     }
 
@@ -170,6 +175,8 @@ class AppServiceProvider extends ServiceProvider
         // Owner money (Phase 7): the payout account (Stripe links, a password each time it is asked) and its status.
         RateLimiter::for('payout-account', fn (Request $request) => Limit::perMinute(6)->by($perVisitor($request)));
         RateLimiter::for('payout-status', fn (Request $request) => Limit::perMinute(20)->by($perVisitor($request)));
+        // Asking for a withdrawal (7.5): the password and a two-factor code each time, so a low limit.
+        RateLimiter::for('withdrawals', fn (Request $request) => Limit::perMinute(5)->by($perVisitor($request)));
         // Guests' problem reports (7.4): sending one (with photos), and the owner's response.
         RateLimiter::for('complaints', fn (Request $request) => Limit::perMinute(5)->by($perVisitor($request)));
         RateLimiter::for('complaint-response', fn (Request $request) => Limit::perMinute(10)->by($perVisitor($request)));

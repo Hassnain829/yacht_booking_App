@@ -14,7 +14,7 @@ test('dollarsToCents parses what owners type, and rejects everything else', () =
     }
 });
 
-test('weekend rate is rounded to whole dollars (same as DemoOwner::charterCents)', () => {
+test('weekend rate is rounded to whole dollars', () => {
     assert.equal(weekendRateCents(38000, 1500), 43700); // 380 × 1.15 = 437
     assert.equal(weekendRateCents(22500, 1000), 24800); // 247.5 → 248
     assert.equal(weekendRateCents(38000, 0), 38000);
@@ -29,7 +29,7 @@ test('charter uses the fixed duration price when set, else rate × hours', () =>
 });
 
 test('owner net = charter − commission on the charter + cleaning fee in full', () => {
-    // Same numbers as the PHP DemoOwnerTest: Friday 3-hour trip on Lady Grace.
+    // A Friday 3-hour trip at $380/hr + 15% weekend markup, $120 cleaning, 20% commission.
     assert.equal(ownerNetCents(131100, 12000, 2000), 116880);
     assert.equal(ownerNetCents(114000, 12000, 2000), 103200);
     assert.equal(ownerNetCents(0, 0, 2000), 0);

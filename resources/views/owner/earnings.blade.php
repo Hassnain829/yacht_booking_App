@@ -55,7 +55,7 @@
         <section class="mt-8 rounded-3xl bg-white shadow-xs ring-1 ring-navy-100" aria-labelledby="statement">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-navy-100 px-6 py-5 md:px-7">
                 <h2 id="statement" class="text-lg font-extrabold text-navy-950">Statement</h2>
-                <button type="button" data-soon class="inline-flex items-center gap-1.5 text-sm font-bold text-brass-600 hover:text-brass-700"><i data-lucide="download" class="h-4 w-4"></i>Export CSV</button>
+                <a href="{{ route('owner.earnings.export') }}" class="inline-flex items-center gap-1.5 text-sm font-bold text-brass-600 hover:text-brass-700"><i data-lucide="download" class="h-4 w-4"></i>Export CSV</a>
             </div>
             <ul class="divide-y divide-navy-100">
                 @forelse ($ledger as $row)

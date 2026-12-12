@@ -16,6 +16,7 @@ use App\Models\BookingComplaint;
 use App\Models\BookingItem;
 use App\Models\Dispute;
 use App\Models\LedgerEntry;
+use App\Models\Payout;
 use App\Models\Refund;
 use App\Models\User;
 use App\Support\Money;
@@ -45,10 +46,16 @@ use Illuminate\Support\Fluent;
  * (7.4) puts the trip's earnings on hold; the admin's decision lets them go again (back to pending, released by the
  * same job) and may take a deduction (−), released with them.
  *
+ * A withdrawal (7.5) reserves its amount at once (a − `payout` entry, counted as available, so it can't be asked
+ * for twice); it becomes `paid` when the money is sent, or is reversed when the team rejects the withdrawal. The
+ * team's adjustments (+ / −, 7.5) are available at once.
+ *
  * Every entry has a unique key, so a replayed webhook or a retried job never writes it twice.
  */
 final class LedgerService
 {
+    private const EMPTY_BALANCES = ['pending' => 0, 'available' => 0, 'on_hold' => 0, 'paid' => 0, 'in_progress' => 0];
+
     public function __construct(private SettingsService $settings) {}
 
     /** The owner's earnings from a paid trip (idempotent; nothing for a house boat). */
@@ -243,25 +250,117 @@ final class LedgerService
 
     /**
      * An owner's balances (PLAN §7.6): pending, available to withdraw (it can go below zero after a deduction, and
-     * future earnings pay it back), on hold, paid out, and the next time pending money is released.
+     * future earnings pay it back; a withdrawal being sent is already taken off), on hold, paid out, withdrawals in
+     * progress, and the next time pending money is released.
      *
-     * @return array{pending: int, available: int, on_hold: int, paid: int, next_release: ?CarbonImmutable}
+     * @return array{pending: int, available: int, on_hold: int, paid: int, in_progress: int, next_release: ?CarbonImmutable}
      */
     public function balances(User $user, LedgerAccount $account = LedgerAccount::Owner): array
     {
-        $sums = LedgerEntry::query()->of($user, $account)->where('status', '!=', LedgerEntryStatus::Reversed)
-            ->selectRaw('status, type, SUM(amount_cents) as total')->groupBy('status', 'type')->get();
-        $sum = fn (array $statuses, ?LedgerEntryType $type = null) => (int) $sums
-            ->filter(fn ($row) => in_array($row->status, $statuses, true) && ($type === null || $row->type === $type))->sum('total');
         $next = LedgerEntry::query()->of($user, $account)->where('status', LedgerEntryStatus::Pending)->where('amount_cents', '>', 0)
             ->whereNotNull('available_at')->orderBy('available_at')->value('available_at');
+
+        return ($this->balancesFor([$user->getKey()], $account)[$user->getKey()] ?? self::EMPTY_BALANCES)
+            + ['next_release' => $next === null ? null : CarbonImmutable::parse($next)];
+    }
+
+    /**
+     * Several accounts' balances at once (the admin's owner list).
+     *
+     * @param  list<int>  $accountIds
+     * @return array<int, array{pending: int, available: int, on_hold: int, paid: int, in_progress: int}>
+     */
+    public function balancesFor(array $accountIds, LedgerAccount $account = LedgerAccount::Owner): array
+    {
+        if ($accountIds === []) {
+            return [];
+        }
+        $rows = LedgerEntry::query()->where('account_type', $account)->whereIn('account_id', $accountIds)
+            ->where('status', '!=', LedgerEntryStatus::Reversed)
+            ->selectRaw('account_id, status, type, SUM(amount_cents) as total')->groupBy('account_id', 'status', 'type')->get();
+
+        return collect($accountIds)->mapWithKeys(fn ($id) => [(int) $id => $this->sums($rows->where('account_id', $id))])->all();
+    }
+
+    /**
+     * What the platform still owes all owners (D27, Admin → Finance): money not yet paid out — pending, on hold,
+     * available and withdrawals being sent. An owner below zero (a deduction after their money was paid out) owes
+     * us instead: that doesn't lower what the others are owed.
+     *
+     * @return array{pending: int, on_hold: int, available: int, in_progress: int, total: int, owed_to_us: int, accounts: int}
+     */
+    public function owedToAccounts(): array
+    {
+        $rows = LedgerEntry::query()->where('status', '!=', LedgerEntryStatus::Reversed)
+            ->selectRaw('account_type, account_id, status, type, SUM(amount_cents) as total')->groupBy('account_type', 'account_id', 'status', 'type')->get();
+        $owed = ['pending' => 0, 'on_hold' => 0, 'available' => 0, 'in_progress' => 0, 'total' => 0, 'owed_to_us' => 0, 'accounts' => 0];
+        foreach ($rows->groupBy(fn ($row) => $row->account_type->value.':'.$row->account_id) as $group) {
+            $sums = $this->sums($group);
+            $unpaid = $sums['pending'] + $sums['on_hold'] + $sums['available'] + $sums['in_progress'];
+            $owed['pending'] += $sums['pending'];
+            $owed['on_hold'] += $sums['on_hold'];
+            $owed['available'] += max(0, $sums['available']);
+            $owed['in_progress'] += $sums['in_progress'];
+            $owed['total'] += max(0, $unpaid);
+            $owed['owed_to_us'] += max(0, -$unpaid);
+            $owed['accounts'] += $unpaid > 0 ? 1 : 0;
+        }
+
+        return $owed;
+    }
+
+    /**
+     * 7.5: a withdrawal reserves its amount (inside WithdrawalService's transaction, the owner's profile locked).
+     * Counted as available (−), so the balance can't be asked for twice.
+     */
+    public function reserveWithdrawal(Payout $payout, User $owner): LedgerEntry
+    {
+        return $this->write($owner, null, LedgerEntryType::Payout, -$payout->amount_cents, LedgerEntryStatus::Available, null,
+            "Withdrawal {$payout->reference}".($payout->destination ? " to {$payout->destination}" : ''), 'payout:'.$payout->getKey().':withdrawal',
+            ['payout' => $payout->ulid], by: $owner, payout: $payout);
+    }
+
+    /** 7.5: the withdrawal was sent — its entry counts as paid out. */
+    public function settleWithdrawal(Payout $payout): void
+    {
+        LedgerEntry::query()->where('payout_id', $payout->getKey())->where('type', LedgerEntryType::Payout)
+            ->where('status', LedgerEntryStatus::Available)->update(['status' => LedgerEntryStatus::Paid->value, 'updated_at' => now()]);
+    }
+
+    /** 7.5: the withdrawal was rejected — its amount is available again. */
+    public function reverseWithdrawal(Payout $payout): void
+    {
+        LedgerEntry::query()->where('payout_id', $payout->getKey())->where('type', LedgerEntryType::Payout)
+            ->where('status', LedgerEntryStatus::Available)->update(['status' => LedgerEntryStatus::Reversed->value, 'updated_at' => now()]);
+    }
+
+    /**
+     * 7.5: the team's correction (+ or −), available at once. `$key` is the admin form's idempotency key: the same
+     * form sent twice writes one entry.
+     */
+    public function adjust(User $owner, int $cents, string $description, User $admin, string $key): LedgerEntry
+    {
+        $key = 'adjustment:'.$key;
+
+        return LedgerEntry::query()->where('idempotency_key', $key)->first()
+            ?? $this->write($owner, null, LedgerEntryType::Adjustment, $cents, LedgerEntryStatus::Available, null, $description, $key, [], by: $admin);
+    }
+
+    /**
+     * @param  Collection<int, mixed>  $rows  grouped sums (status, type, total) of one account
+     * @return array{pending: int, available: int, on_hold: int, paid: int, in_progress: int}
+     */
+    private function sums(Collection $rows): array
+    {
+        $sum = fn (array $statuses, ?LedgerEntryType $type = null) => (int) $rows
+            ->filter(fn ($row) => in_array($row->status, $statuses, true) && ($type === null || $row->type === $type))->sum('total');
 
         return [
             'pending' => $sum([LedgerEntryStatus::Pending]),
             'available' => $sum(LedgerEntryStatus::settled()),
             'on_hold' => $sum([LedgerEntryStatus::OnHold]),
             'paid' => -$sum([LedgerEntryStatus::Paid], LedgerEntryType::Payout),
-            'next_release' => $next === null ? null : CarbonImmutable::parse($next),
+            'in_progress' => -$sum([LedgerEntryStatus::Available], LedgerEntryType::Payout),
         ];
     }
 
@@ -308,18 +407,22 @@ final class LedgerService
             ]);
         })->values();
 
-        $rows = $rows->concat($others->map(fn (LedgerEntry $entry) => new Fluent([
-            'date' => $entry->created_at->setTimezone($tz),
-            'kind' => $entry->type->value,
-            'title' => $entry->type->label(),
-            'detail' => $entry->description,
-            'ref' => $entry->booking?->reference ?? '',
-            'amount_cents' => $entry->amount_cents,
-            'status' => $entry->status->value,
-            'status_label' => $entry->status->label(),
-            'status_class' => $entry->status->badge(),
-            'available_at' => $entry->status === LedgerEntryStatus::Pending ? $entry->available_at?->setTimezone($tz) : null,
-        ])));
+        $rows = $rows->concat($others->map(function (LedgerEntry $entry) use ($tz) {
+            $sending = $entry->type === LedgerEntryType::Payout && $entry->status === LedgerEntryStatus::Available; // reserved, not sent yet
+
+            return new Fluent([
+                'date' => $entry->created_at->setTimezone($tz),
+                'kind' => $entry->type->value,
+                'title' => $entry->type->label(),
+                'detail' => $entry->description,
+                'ref' => $entry->booking?->reference ?? '',
+                'amount_cents' => $entry->amount_cents,
+                'status' => $sending ? 'in_progress' : $entry->status->value,
+                'status_label' => $sending ? 'In progress' : $entry->status->label(),
+                'status_class' => $sending ? 'bg-amber-100 text-amber-800' : $entry->status->badge(),
+                'available_at' => $entry->status === LedgerEntryStatus::Pending ? $entry->available_at?->setTimezone($tz) : null,
+            ]);
+        }));
 
         return $rows->sortByDesc(fn (Fluent $row) => $row->date->getTimestamp())->values();
     }
@@ -341,7 +444,7 @@ final class LedgerService
     }
 
     /** @param  array<string, mixed>  $meta */
-    private function write(User $account, ?Booking $booking, LedgerEntryType $type, int $cents, LedgerEntryStatus $status, ?CarbonImmutable $availableAt, string $description, string $key, array $meta, ?Refund $refund = null, ?User $by = null, ?BookingComplaint $complaint = null): LedgerEntry
+    private function write(User $account, ?Booking $booking, LedgerEntryType $type, int $cents, LedgerEntryStatus $status, ?CarbonImmutable $availableAt, string $description, string $key, array $meta, ?Refund $refund = null, ?User $by = null, ?BookingComplaint $complaint = null, ?Payout $payout = null): LedgerEntry
     {
         return tap((new LedgerEntry)->forceFill([
             'account_type' => LedgerAccount::Owner,
@@ -349,6 +452,7 @@ final class LedgerService
             'booking_id' => $booking?->getKey(),
             'refund_id' => $refund?->getKey(),
             'complaint_id' => $complaint?->getKey(),
+            'payout_id' => $payout?->getKey(),
             'type' => $type,
             'amount_cents' => $cents,
             'status' => $status,

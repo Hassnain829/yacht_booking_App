@@ -9,12 +9,12 @@
 
     <div class="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-admin.stat label="Trips today" :value="$stats['today']" note="{{ $stats['next7'] }} more in the next 7 days" icon="sailboat" tone="dark" />
-        <x-admin.stat label="Revenue this month" :value="money($stats['month_gross'], 'never')" note="Gross, before refunds" icon="trending-up" />
+        <x-admin.stat label="Revenue this month" :value="money($stats['month_gross'], 'never')" note="Gross, before refunds" icon="trending-up" :href="route('admin.finance.index')" />
         <x-admin.stat label="Commission this month" :value="money($stats['month_commission'], 'never')" note="From owner boats" icon="percent" />
         <x-admin.stat label="Bookings" :value="array_sum($stats['by_status'])" note="{{ $stats['by_status']['confirmed'] }} confirmed · {{ $stats['by_status']['completed'] }} completed · {{ $stats['by_status']['cancelled'] }} cancelled" icon="calendar-check" />
     </div>
 
-    <p class="mt-2 text-xs text-navy-400">Trips, revenue, withdrawals and the action list are demo data until the booking engine (Phase 4) and finance (Phases 5–7).</p>
+    <p class="mt-2 text-xs text-navy-400">Revenue is card payments received this month (Chicago time); commission is ours on owner boats. The inbox count is demo data until the inbox is built (Phase 9).</p>
 
     {{-- Real data since 3.4.7 --}}
     <x-admin.card title="Fleet & catalog" class="mt-6">
@@ -42,7 +42,7 @@
         <div class="min-w-0 space-y-6">
             <x-admin.card title="Needs attention">
                 <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    @foreach ($stats['actions'] as [$icon, $label, $count, $url])
+                    @foreach ($actions as [$icon, $label, $count, $url])
                         <li>
                             <a href="{{ $url }}" @class([
                                 'flex items-center gap-3 rounded-xl p-4 ring-1 transition hover:-translate-y-0.5',
@@ -61,29 +61,36 @@
                 <x-slot:actions><a href="{{ route('admin.bookings.index') }}" class="text-sm font-bold text-brass-600 hover:text-brass-700">View all</a></x-slot:actions>
                 <x-admin.table>
                     <x-slot:head><th scope="col">When</th><th scope="col">Trip</th><th scope="col">Guest</th><th scope="col">Captain</th><th scope="col" class="text-right">Total</th></x-slot:head>
-                    @foreach ($upcoming as $b)
+                    @forelse ($upcoming as $b)
+                        @php($starts = $b->starts_at->setTimezone(config('app.display_timezone')))
                         <tr>
-                            <td><a href="{{ route('admin.bookings.show', $b->ref) }}" class="font-bold text-navy-950 hover:underline">{{ $b->starts_at->format('D, M j') }}</a><span class="block text-xs text-navy-400">{{ $b->starts_at->format('g:i A') }} · {{ $b->ref }}</span></td>
-                            <td><span class="font-semibold text-navy-900">{{ $b->boat }}</span><span class="block text-xs text-navy-400">{{ $b->experience }} · {{ $b->guests }} guests</span></td>
-                            <td>{{ $b->customer }}</td>
-                            <td>@if ($b->captain){{ $b->captain }}@else<x-admin.pill tone="warning">Not assigned</x-admin.pill>@endif</td>
+                            <td><a href="{{ route('admin.bookings.show', $b->reference) }}" class="font-bold text-navy-950 hover:underline">{{ $starts->format('D, M j') }}</a><span class="block text-xs text-navy-400">{{ $starts->format('g:i A') }} · {{ $b->reference }}</span></td>
+                            <td><span class="font-semibold text-navy-900">{{ $b->boat?->title ?? '—' }}</span><span class="block text-xs text-navy-400">{{ $b->experience?->name ?? 'Private charter' }} · {{ $b->guests }} guests</span></td>
+                            <td>{{ trim($b->contact_first_name.' '.$b->contact_last_name) ?: '—' }}</td>
+                            <td>@if ($b->captain){{ $b->captain->name }}@else<x-admin.pill tone="warning">Not assigned</x-admin.pill>@endif</td>
                             <td class="text-right font-bold text-navy-950">{{ money($b->total_cents, 'never') }}</td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr><td colspan="5" class="text-center text-navy-500">No upcoming trips.</td></tr>
+                    @endforelse
                 </x-admin.table>
             </x-admin.card>
         </div>
 
         <div class="min-w-0 space-y-6">
             <x-admin.card title="Withdrawals waiting">
-                <ul class="space-y-3">
-                    @foreach ($withdrawals as $w)
-                        <li class="flex items-center justify-between gap-3">
-                            <div class="min-w-0"><p class="truncate text-sm font-bold text-navy-950">{{ $w->owner }}</p><p class="text-xs text-navy-400">{{ $w->ref }} · {{ $w->requested_at->diffForHumans() }}</p></div>
-                            <div class="text-right"><p class="text-sm font-extrabold text-navy-950">{{ money($w->amount_cents, 'always') }}</p><x-admin.pill :tone="$w->status === 'requested' ? 'warning' : 'muted'">{{ $w->status === 'requested' ? 'To approve' : 'On hold' }}</x-admin.pill></div>
-                        </li>
-                    @endforeach
-                </ul>
+                @if ($withdrawals->isEmpty())
+                    <p class="text-sm text-navy-500">No withdrawals waiting.</p>
+                @else
+                    <ul class="space-y-3">
+                        @foreach ($withdrawals as $w)
+                            <li class="flex items-center justify-between gap-3">
+                                <div class="min-w-0"><p class="truncate text-sm font-bold text-navy-950">{{ $w->payee?->name ?? 'Closed account' }}</p><p class="text-xs text-navy-400">{{ $w->reference }} · {{ $w->requested_at->diffForHumans() }}</p></div>
+                                <div class="text-right"><p class="text-sm font-extrabold text-navy-950">{{ money($w->amount_cents, 'always') }}</p><x-admin.pill :tone="$w->status->tone()">{{ $w->status === App\Enums\PayoutStatus::Requested ? 'To approve' : $w->status->label() }}</x-admin.pill></div>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
                 <a href="{{ route('admin.payouts.index') }}" class="mt-4 inline-flex items-center gap-1 text-sm font-bold text-brass-600 hover:text-brass-700">Review payouts <i data-lucide="arrow-right" class="h-4 w-4"></i></a>
             </x-admin.card>
 

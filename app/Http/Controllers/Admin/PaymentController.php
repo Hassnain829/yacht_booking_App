@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\Refund;
 use App\Services\CancellationPolicyService;
 use App\Support\Admin\ListQuery;
+use App\Support\Csv;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -71,7 +72,7 @@ class PaymentController extends Controller
         $rows = $this->query($tab, $this->filters($list, $tab))->orderBy('created_at', 'desc')->orderBy('id', 'desc')->limit(5000)->get();
         $tz = config('app.display_timezone');
         $date = fn (?CarbonInterface $at) => $at?->setTimezone($tz)->format('Y-m-d H:i') ?? '';
-        $usd = fn (?int $cents) => $cents === null ? '' : number_format($cents / 100, 2, '.', '');
+        $usd = Csv::usd(...);
 
         [$head, $line] = match ($tab) {
             'refunds' => [
@@ -88,14 +89,7 @@ class PaymentController extends Controller
             ],
         };
 
-        return response()->streamDownload(function () use ($rows, $head, $line) {
-            $out = fopen('php://output', 'w');
-            fputcsv($out, $head, escape: '');
-            foreach ($rows as $row) {
-                fputcsv($out, array_map(self::csvSafe(...), $line($row)), escape: '');
-            }
-            fclose($out);
-        }, "{$tab}-".now(config('app.display_timezone'))->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=utf-8']);
+        return Csv::download("{$tab}-".now(config('app.display_timezone'))->format('Y-m-d').'.csv', $head, $rows->map($line));
     }
 
     /**
@@ -189,13 +183,5 @@ class PaymentController extends Controller
     private function guest(mixed $booking): string
     {
         return $booking ? trim($booking->contact_first_name.' '.$booking->contact_last_name) : '';
-    }
-
-    /** A cell a spreadsheet would run as a formula (=, +, -, @, tab, CR) is kept as text. */
-    private static function csvSafe(mixed $value): string
-    {
-        $text = (string) $value;
-
-        return $text !== '' && in_array($text[0], ['=', '+', '-', '@', "\t", "\r"], true) && ! is_numeric($text) ? "'".$text : $text;
     }
 }

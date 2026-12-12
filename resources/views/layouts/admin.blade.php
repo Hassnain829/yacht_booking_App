@@ -4,9 +4,8 @@
     Phase 2: behind auth + 2FA + the admin role. Every page is noindex.
 --}}
 @php
-    $admin = app(\App\Support\Demo\DemoAdmin::class);
     $me = auth()->user(); // the signed-in admin (the admin area requires login)
-    $counts = collect($admin->stats()['actions'])->mapWithKeys(fn ($a) => [$a[1] => $a[2]]);
+    $counts = collect($actions ?? app(\App\Support\Admin\AdminSummary::class)->actions())->mapWithKeys(fn ($a) => [$a[1] => $a[2]]); // real since 7.6 (the inbox: Phase 9)
     $refundsToApprove = \App\Models\Refund::query()->awaitingApproval()->count(); // real since 5.4 (D23)
     $openDisputes = \App\Models\Dispute::query()->whereNotIn('status', \App\Models\Dispute::CLOSED)->count(); // real since 5.5
     $groups = [
@@ -32,6 +31,7 @@
             ['promos', 'tag', 'Promo codes', route('admin.promo-codes.index'), null],
         ],
         'Finance' => [
+            ['finance', 'wallet', 'Overview', route('admin.finance.index'), null],
             ['payouts', 'landmark', 'Payouts', route('admin.payouts.index'), $counts['Withdrawals to approve'] ?: null],
             ['payments', 'credit-card', 'Payments', route('admin.payments.index'), $openDisputes ?: null],
         ],

@@ -17,15 +17,15 @@ class ReconcilePayments extends Command
 {
     protected $signature = 'payments:reconcile';
 
-    protected $description = 'Check payments and refunds against the payment provider';
+    protected $description = 'Check payments, refunds and owner withdrawals against the payment provider';
 
     public function handle(Reconciler $reconciler, SettingsService $settings): int
     {
         $report = $reconciler->run();
 
         $this->info(sprintf(
-            'Payments synced: %d · fees filled: %d · refunds sent: %d · refunds synced: %d · bookings to check: %d · failed webhooks: %d · errors: %d',
-            $report['payments_synced'], $report['fees_filled'], $report['refunds_sent'], $report['refunds_synced'],
+            'Payments synced: %d · fees filled: %d · refunds sent: %d · refunds synced: %d · withdrawals sent again: %d · bookings to check: %d · failed webhooks: %d · errors: %d',
+            $report['payments_synced'], $report['fees_filled'], $report['refunds_sent'], $report['refunds_synced'], $report['withdrawals_sent'],
             count($report['mismatched_bookings']), $report['failed_webhooks'], count($report['errors']),
         ));
 

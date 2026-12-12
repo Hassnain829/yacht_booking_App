@@ -6,11 +6,12 @@
  * Stripe link the server answers with — only ever stripe.com or our own site. Back from Stripe's form
  * (?connect=return / refresh) the page asks the server to check with Stripe, then reloads without the query.
  *
- * Withdrawal form (UX checks only). Still Phase 1 demo: nothing is sent — the request is shown in the history list.
- * 7.5: POST /owner/payouts with an idempotency key; the server checks the available balance, the $50 minimum,
- * Stripe Connect, 2FA, password confirmation and paused payouts.
+ * Withdrawals (7.5): the amount is checked here for the owner's sake (the server checks everything again), then
+ * the dialog asks for the password (when the server says it is due) and a fresh two-factor code, and POSTs
+ * /owner/payouts through lib/http.js with one idempotency key per withdrawal (a retry of the same one never asks
+ * twice). The answer is rendered with the escaping `html` template; one withdrawal at a time.
  */
-import { http, HttpError } from '../lib/http.js';
+import { http, HttpError, newIdempotencyKey } from '../lib/http.js';
 import { html, setHtml } from '../lib/dom.js';
 import { toast } from '../lib/toast.js';
 import { formatCents } from '../lib/money.js';
@@ -113,61 +114,147 @@ function payoutAccount() {
     }
 }
 
-export default function ownerPayouts() {
-    payoutAccount();
+/**
+ * The amount check the page does before asking for the password and code (UX only; the server checks again).
+ * @returns {string} the message to show, or '' when it looks fine
+ */
+export function checkWithdrawal(cents, { available, min }) {
+    if (cents === null) return 'Enter an amount like 250 or 250.50';
+    if (cents < min) return `The minimum withdrawal is ${formatCents(min, { cents: 'never' })}`;
+    if (cents > available) return `You can withdraw up to ${formatCents(available, { cents: 'always' })}`;
+    return '';
+}
 
+function withdrawals() {
     const form = document.getElementById('withdraw-form');
     if (!form) return;
 
     const cfg = JSON.parse(form.dataset.withdraw);
     const input = document.getElementById('withdraw-amount');
     const history = document.getElementById('payout-history');
+    const dialog = document.getElementById('withdraw-dialog');
+    const confirm = dialog?.querySelector('[data-withdraw-confirm]');
+    const password = confirm?.querySelector('input[name="password"]');
+    const passwordBox = confirm?.querySelector('[data-withdraw-password]');
+    const code = confirm?.querySelector('input[name="code"]');
+    const problem = confirm?.querySelector('[data-withdraw-error]');
     let available = cfg.available;
+    let pending = null; // { cents, key } — one key per withdrawal, reused when the same one is sent again
+    let busy = false;
+
+    const showProblem = (message) => {
+        if (!problem) return;
+        problem.textContent = message;
+        problem.classList.toggle('hidden', !message);
+    };
+    const lockForm = () => {
+        for (const el of form.querySelectorAll('input, button')) el.disabled = true;
+    };
 
     form.querySelector('[data-withdraw-all]')?.addEventListener('click', () => {
-        input.value = (available / 100).toFixed(2);
+        input.value = (Math.max(0, available) / 100).toFixed(2);
         setFieldError(input, '');
         input.focus();
     });
-
     input.addEventListener('input', () => setFieldError(input, ''));
 
     form.addEventListener('submit', (event) => {
         event.preventDefault();
-        if (!cfg.enabled) {
+        if (!cfg.enabled || !dialog) {
             toast('Withdrawals are not available right now', 'error');
             return;
         }
         const cents = dollarsToCents(input.value);
-        let message = '';
-        if (cents === null) message = 'Enter an amount like 250 or 250.50';
-        else if (cents < cfg.min) message = `The minimum withdrawal is ${formatCents(cfg.min, { cents: 'never' })}`;
-        else if (cents > available) message = `You can withdraw up to ${formatCents(available, { cents: 'always' })}`;
+        const message = checkWithdrawal(cents, { available, min: cfg.min });
         setFieldError(input, message);
         if (message) {
             input.focus();
             return;
         }
-
-        available -= cents;
-        document.getElementById('available-amount').textContent = formatCents(available, { cents: 'always' });
-        input.placeholder = (available / 100).toFixed(2);
-        input.value = '';
-
-        const row = document.createElement('li');
-        row.className = 'grid gap-x-4 gap-y-1 px-6 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center md:px-7';
-        setHtml(row, html`
-            <div class="min-w-0">
-                <p class="text-sm font-bold text-navy-950">${formatCents(cents, { cents: 'always' })} <span class="font-semibold text-navy-400">· New request</span></p>
-                <p class="mt-0.5 text-xs text-navy-500">Requested ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${cfg.method ?? 'Bank transfer'}</p>
-            </div>
-            <span class="justify-self-start rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 sm:justify-self-end">Requested</span>`);
-        history.querySelector('[data-empty]')?.remove();
-        history.prepend(row);
-
-        if (available < cfg.min) {
-            for (const el of form.querySelectorAll('input, button')) el.disabled = true;
-        }
-        toast('Withdrawal requested — our team will review it (demo: nothing was sent)');
+        if (pending?.cents !== cents) pending = { cents, key: newIdempotencyKey() };
+        dialog.querySelector('[data-withdraw-summary]').textContent = formatCents(cents, { cents: 'always' });
+        showProblem('');
+        if (password) setFieldError(password, '');
+        setFieldError(code, '');
+        code.value = '';
+        dialog.showModal();
+        (cfg.password && password ? password : code).focus();
     });
+
+    for (const field of [password, code]) field?.addEventListener('input', () => setFieldError(field, ''));
+    dialog?.querySelector('[data-close-dialog]')?.addEventListener('click', () => dialog.close());
+
+    confirm?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (busy || !pending) return;
+        const typed = code.value.trim();
+        if (!/^\d{6}$/.test(typed)) {
+            setFieldError(code, 'Enter the 6-digit code from your authenticator app.');
+            code.focus();
+            return;
+        }
+        if (cfg.password && password && !password.value) {
+            setFieldError(password, 'Please enter your password to confirm.');
+            password.focus();
+            return;
+        }
+
+        busy = true;
+        for (const button of confirm.querySelectorAll('button')) button.disabled = true;
+        showProblem('');
+        const body = { amount: (pending.cents / 100).toFixed(2), code: typed };
+        if (password?.value) body.password = password.value;
+
+        try {
+            const { data, meta } = await http.post(cfg.url, body, { idempotencyKey: pending.key, timeout: 30000 });
+            available = Number.isInteger(meta?.available_cents) ? meta.available_cents : available - pending.cents;
+            pending = null;
+            dialog.close();
+            if (password) password.value = '';
+            cfg.password = false;
+            document.getElementById('available-amount').textContent = formatCents(available, { cents: 'always' });
+            input.value = '';
+            input.placeholder = (Math.max(0, available) / 100).toFixed(2);
+            lockForm(); // one withdrawal at a time
+
+            const row = document.createElement('li');
+            row.id = `payout-${data.id}`;
+            row.className = 'grid gap-x-4 gap-y-1 px-6 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center md:px-7';
+            setHtml(row, html`
+                <div class="min-w-0">
+                    <p class="text-sm font-bold text-navy-950">${formatCents(data.amount_cents, { cents: 'always' })} <span class="font-semibold text-navy-400">· ${data.reference}</span></p>
+                    <p class="mt-0.5 text-xs text-navy-500">Requested ${new Date(data.requested_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })} · ${data.destination ?? 'Your payout account'}</p>
+                </div>
+                <span class="justify-self-start rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 sm:justify-self-end">${data.status_label}</span>`);
+            history.querySelector('[data-empty]')?.remove();
+            history.prepend(row);
+            toast('Withdrawal requested — our team will review it');
+        } catch (failure) {
+            const error = failure instanceof HttpError ? failure : new HttpError(0, 'Something went wrong. Please try again.');
+            if (error.first('password') && password) {
+                cfg.password = true;
+                passwordBox?.classList.remove('hidden');
+                setFieldError(password, error.first('password'));
+                password.focus();
+            } else if (error.first('code')) {
+                setFieldError(code, error.first('code'));
+                code.value = '';
+                code.focus();
+            } else if (error.first('amount')) {
+                dialog.close();
+                setFieldError(input, error.first('amount'));
+                input.focus();
+            } else {
+                showProblem(error.first('withdrawal') || error.message);
+            }
+        } finally {
+            busy = false;
+            for (const button of confirm.querySelectorAll('button')) button.disabled = false;
+        }
+    });
+}
+
+export default function ownerPayouts() {
+    payoutAccount();
+    withdrawals();
 }

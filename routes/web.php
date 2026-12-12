@@ -21,6 +21,7 @@ use App\Http\Controllers\Admin\FinanceController as AdminFinanceController;
 use App\Http\Controllers\Admin\HarborController as AdminHarborController;
 use App\Http\Controllers\Admin\ListingReviewController as AdminListingReviewController;
 use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
+use App\Http\Controllers\Admin\PayoutController as AdminPayoutController;
 use App\Http\Controllers\Admin\PeopleController as AdminPeopleController;
 use App\Http\Controllers\Admin\PromoCodeController as AdminPromoCodeController;
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
@@ -157,7 +158,10 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'active', 'verified'
     Route::get('/bookings', [OwnerBookingController::class, 'index'])->name('bookings.index');
     Route::get('/calendar', [OwnerCalendarController::class, 'index'])->name('calendar');
     Route::get('/earnings', [OwnerEarningsController::class, 'index'])->name('earnings');
+    Route::get('/earnings/export', [OwnerEarningsController::class, 'export'])->middleware('throttle:files')->name('earnings.export');
     Route::get('/payouts', [OwnerPayoutController::class, 'index'])->name('payouts.index');
+    // Withdrawals (7.5): two-factor login, the password and a fresh two-factor code each time; the team approves it.
+    Route::post('/payouts', [OwnerPayoutController::class, 'store'])->middleware(['2fa', 'throttle:withdrawals', 'idempotent'])->name('payouts.store');
     // The payout account (7.1): Stripe Connect Express. Where the owner's money goes, so 2FA + the password first.
     Route::post('/payouts/connect', [OwnerPayoutController::class, 'connect'])->middleware(['2fa', 'throttle:payout-account'])->name('payouts.connect');
     Route::post('/payouts/stripe-dashboard', [OwnerPayoutController::class, 'dashboard'])->middleware(['2fa', 'throttle:payout-account'])->name('payouts.dashboard');
@@ -207,7 +211,7 @@ Route::get('/files/{media:uuid}', FileController::class)->whereUuid('media')
 // admin's choice (Settings → Security; user decision 2026-11-22), so no `2fa` here.
 // Saving forms: `throttle:admin`. Sensitive actions (Trash / restore / delete permanently, settings, account
 // status): a reason + the password in the dialog (SensitiveActionRequest), `throttle:admin-sensitive`, audit log.
-// Listings, inbox and finance screens still show demo data until Phases 6–9.
+// The inbox still shows demo data until Phase 9.
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified', 'can:access-admin', 'admin.idle'])->group(function () {
     /**
      * The standard admin record routes (PLAN 3.4): list, add, edit, Trash, restore, delete permanently.
@@ -301,7 +305,23 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
         Route::post('/{user}/two-factor-reset', 'resetTwoFactor')->middleware('throttle:admin-sensitive')->name('two-factor');
     });
     Route::get('/inbox', [AdminPeopleController::class, 'inbox'])->name('inbox.index');
-    Route::get('/payouts', [AdminFinanceController::class, 'payouts'])->name('payouts.index');
+    // Payouts (7.5–7.6): owners' withdrawals — approve (Stripe transfer or a bank transfer the admin made, D26), hold,
+    // reject, send again — pausing an owner's payouts, adjustments, the owners' ledgers and CSV exports. Sensitive.
+    Route::controller(AdminPayoutController::class)->prefix('payouts')->name('payouts.')->where(['payout' => $ulid, 'owner' => $ulid])->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/export', 'export')->middleware('throttle:files')->name('export');
+        Route::post('/pause', 'pause')->middleware('throttle:admin-sensitive')->name('pause');
+        Route::post('/adjustments', 'adjust')->middleware(['throttle:admin-sensitive', 'idempotent'])->name('adjust');
+        Route::get('/owners/{owner}', 'owner')->name('owner');
+        Route::get('/owners/{owner}/export', 'ownerExport')->middleware('throttle:files')->name('owner.export');
+        Route::post('/{payout}/approve', 'approve')->middleware('throttle:admin-sensitive')->name('approve');
+        Route::post('/{payout}/hold', 'hold')->middleware('throttle:admin-sensitive')->name('hold');
+        Route::post('/{payout}/reject', 'reject')->middleware('throttle:admin-sensitive')->name('reject');
+        Route::post('/{payout}/retry', 'retry')->middleware('throttle:admin-sensitive')->name('retry');
+    });
+    // Finance (7.6, D27): the platform's share vs what is owed to owners; "Pay out my share" needs two-factor login.
+    Route::get('/finance', [AdminFinanceController::class, 'index'])->name('finance.index');
+    Route::post('/finance/payout', [AdminFinanceController::class, 'payout'])->middleware(['2fa', 'throttle:admin-sensitive', 'idempotent'])->name('finance.payout');
     // Payments, refunds and disputes (5.5): real data, read only; the CSV export is the filtered list.
     Route::get('/payments', [AdminPaymentController::class, 'index'])->name('payments.index');
     Route::get('/payments/export', [AdminPaymentController::class, 'export'])->middleware('throttle:files')->name('payments.export');

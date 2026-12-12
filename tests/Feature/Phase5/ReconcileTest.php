@@ -80,7 +80,7 @@ class ReconcileTest extends TestCase
         $processing = Refund::factory()->for($other)->create(['payment_id' => $otherPayment->id, 'amount_cents' => 20000, 'status' => RefundStatus::Pending, 'provider_refund_id' => 're_stuck']);
         $processing->forceFill(['updated_at' => now()->subHours(3)])->save();
 
-        $this->artisan('payments:reconcile')->expectsOutputToContain('Payments synced: 1 · fees filled: 1 · refunds sent: 1 · refunds synced: 1 · bookings to check: 0 · failed webhooks: 0 · errors: 0')->assertSuccessful();
+        $this->artisan('payments:reconcile')->expectsOutputToContain('Payments synced: 1 · fees filled: 1 · refunds sent: 1 · refunds synced: 1 · withdrawals sent again: 0 · bookings to check: 0 · failed webhooks: 0 · errors: 0')->assertSuccessful();
 
         $this->assertSame([PaymentIntentStatus::Succeeded, BookingStatus::Confirmed], [$stuck->fresh()->status, $held->fresh()->status]);
         $this->assertSame(2930, $noFee->fresh()->fee_cents);

@@ -4,12 +4,15 @@ namespace App\Services\Payments;
 
 use App\Actions\Booking\ConfirmPaidBooking;
 use App\Enums\PaymentIntentStatus;
+use App\Enums\PayoutStatus;
 use App\Enums\RefundStatus;
 use App\Models\Booking;
 use App\Models\Payment;
+use App\Models\Payout;
 use App\Models\Refund;
 use App\Models\WebhookEvent;
 use App\Services\RefundService;
+use App\Services\WithdrawalService;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -21,6 +24,8 @@ use Throwable;
  *  - paid payments without the provider's card fee: the fee is filled in;
  *  - approved refunds never sent (no provider id): sent again with their own idempotency key (never twice);
  *  - refunds still processing after an hour: asked again (RefundService::applyStatus);
+ *  - owner withdrawals still being sent after 10 minutes (Stripe never answered): sent again with the same key, so
+ *    Stripe answers with the first result instead of transferring twice (7.5);
  *  - bookings whose refunded total doesn't match their succeeded refunds, and webhook events that failed: reported.
  *
  * Only the provider in use is asked. Nothing is changed on the provider's side except resending a stuck refund.
@@ -31,14 +36,15 @@ class Reconciler
         private PaymentGateway $gateway,
         private ConfirmPaidBooking $confirm,
         private RefundService $refunds,
+        private WithdrawalService $withdrawals,
     ) {}
 
     /**
-     * @return array{payments_synced: int, fees_filled: int, refunds_sent: int, refunds_synced: int, mismatched_bookings: list<string>, failed_webhooks: int, errors: list<string>}
+     * @return array{payments_synced: int, fees_filled: int, refunds_sent: int, refunds_synced: int, withdrawals_sent: int, mismatched_bookings: list<string>, failed_webhooks: int, errors: list<string>}
      */
     public function run(): array
     {
-        $report = ['payments_synced' => 0, 'fees_filled' => 0, 'refunds_sent' => 0, 'refunds_synced' => 0, 'mismatched_bookings' => [], 'failed_webhooks' => 0, 'errors' => []];
+        $report = ['payments_synced' => 0, 'fees_filled' => 0, 'refunds_sent' => 0, 'refunds_synced' => 0, 'withdrawals_sent' => 0, 'mismatched_bookings' => [], 'failed_webhooks' => 0, 'errors' => []];
         $provider = $this->gateway->name();
         $hourAgo = now()->subHour();
 
@@ -79,6 +85,14 @@ class Reconciler
                         $this->refunds->applyStatus($refund, $answer->status, $answer->failureReason);
                         $report['refunds_synced']++;
                     }
+                });
+            });
+
+        Payout::query()->where('status', PayoutStatus::Processing)->whereNull('provider_transfer_id')->where('updated_at', '<=', now()->subMinutes(10))->orderBy('id')
+            ->each(function (Payout $payout) use (&$report) {
+                $this->attempt($report, "withdrawal {$payout->ulid}", function () use ($payout, &$report) {
+                    $this->withdrawals->send($payout);
+                    $report['withdrawals_sent']++;
                 });
             });
 
