@@ -297,4 +297,23 @@ class QuoteServiceTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         QuoteRequest::localStart('06/04/2027');
     }
+
+    public function test_a_trip_extension_is_priced_from_the_bookings_snapshot_by_the_hour(): void
+    {
+        $snapshot = ['rate_cents' => 42000, 'captain_rate_cents' => 6000, 'tax_rate_bp' => 1025, 'gratuity_pct' => 20, 'weekend' => true,
+            'ownership' => 'owner', 'captain_source' => 'platform', 'crew_count' => 1, 'fixed_price_cents' => 99900, 'cleaning_fee_cents' => 15000];
+        $quote = app(QuoteService::class)->extension($snapshot, 2);
+
+        // charter 2 × 420 = 840 (the weekend rate the trip had; no fixed price, cleaning or promo), captain 2 × 60 = 120,
+        // tax 10.25% of 960 = 98.40, gratuity 20% of 960 = 192 → 1,250.40.
+        $this->assertSame([84000, 12000, 96000, 9840, 19200, 125040], [$quote->charterCents, $quote->captainCents, $quote->subtotalCents, $quote->taxCents, $quote->gratuityCents, $quote->totalCents]);
+        $this->assertSame([Payee::Owner, Payee::Platform, Payee::Platform, Payee::Captain], array_map(fn ($line) => $line->payee, $quote->items()));
+        $this->assertStringContainsString('weekend rate', $quote->lines[0]->description);
+
+        $owners = app(QuoteService::class)->extension(['captain_source' => 'owner', 'ownership' => 'owner'] + $snapshot, 1);
+        $this->assertSame([Payee::Owner, Payee::Owner, Payee::Platform, Payee::Owner], array_map(fn ($line) => $line->payee, $owners->items()));
+
+        $this->expectException(QuoteException::class);
+        app(QuoteService::class)->extension($snapshot, 0);
+    }
 }

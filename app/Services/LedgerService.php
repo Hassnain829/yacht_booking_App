@@ -14,6 +14,7 @@ use App\Enums\Payee;
 use App\Enums\RefundStatus;
 use App\Models\Booking;
 use App\Models\BookingComplaint;
+use App\Models\BookingExtension;
 use App\Models\BookingItem;
 use App\Models\Captain;
 use App\Models\Dispute;
@@ -120,14 +121,53 @@ final class LedgerService
         $booking->loadMissing('items');
         $availableAt = CarbonImmutable::parse($booking->ends_at)->addHours(max(0, (int) $this->settings->get('payout_delay_hours', 72)));
         $pay = (int) ($booking->captain_pay_cents ?? 0);
-        $gratuity = (int) $booking->items->filter(fn (BookingItem $item) => $item->payee === Payee::Captain && $item->type === BookingItemType::Gratuity
-            && $item->booking_extension_id === null)->sum('amount_cents');
+        $gratuity = (int) $booking->items->filter(fn (BookingItem $item) => $item->payee === Payee::Captain && $item->type === BookingItemType::Gratuity)
+            ->sum('amount_cents'); // extensions' gratuity included (8.5)
 
         $this->write($user, $booking, LedgerEntryType::Earning, $pay, LedgerEntryStatus::Pending, $availableAt,
             "Trip {$booking->reference}", $this->key($booking, 'captain-earning'), ['captain' => $captain->ulid, 'hours' => (int) $booking->hours], account: LedgerAccount::Captain);
         if ($gratuity > 0) {
             $this->write($user, $booking, LedgerEntryType::Gratuity, $gratuity, LedgerEntryStatus::Pending, $availableAt,
                 'Gratuity', $this->key($booking, 'captain-gratuity'), [], account: LedgerAccount::Captain);
+        }
+    }
+
+    /**
+     * 8.5: the owner's share of a paid trip extension (inside ConfirmPaidExtension's transaction, the booking locked),
+     * like recordBooking: its owner lines, our commission on its charter at the rate the trip was booked with, and the
+     * owner-captain's gratuity — pending until 72 h after the trip's new end. Idempotent; nothing for a house boat.
+     * (Our captain's share is their trip pay, which the extension already raised: recordCaptainTrip.)
+     */
+    public function recordExtension(BookingExtension $extension, Booking $booking): void
+    {
+        $booking->loadMissing('boat');
+        $boat = $booking->boat;
+        if ($boat === null || $boat->ownership !== BoatOwnership::Owner || $boat->owner_id === null) {
+            return;
+        }
+        $owner = User::withTrashed()->with('ownerProfile')->find($boat->owner_id);
+        $key = fn (string $part) => 'extension:'.$extension->getKey().':'.$part;
+        if ($owner === null || LedgerEntry::query()->where('idempotency_key', $key('earning'))->exists()) {
+            return;
+        }
+        $lines = collect((array) $extension->lines)->filter(fn (array $line) => ($line['payee'] ?? null) === Payee::Owner->value);
+        $gratuity = (int) $lines->where('type', BookingItemType::Gratuity->value)->sum('amount_cents');
+        $earning = (int) $lines->where('type', '!=', BookingItemType::Gratuity->value)->sum('amount_cents');
+        $charter = (int) $lines->where('type', BookingItemType::Charter->value)->sum('amount_cents');
+        $bookedBp = (array) (LedgerEntry::query()->where('idempotency_key', $this->key($booking, 'commission'))->first()?->meta ?? []);
+        $commissionBp = (int) (($bookedBp['commission_bp'] ?? null) ?? $owner->ownerProfile?->commission_bp ?? $this->settings->get('commission_bp', 2000));
+        $commission = (int) round($charter * $commissionBp / 10000);
+        $availableAt = CarbonImmutable::parse($extension->new_ends_at)->addHours(max(0, (int) $this->settings->get('payout_delay_hours', 72)));
+        $hours = $extension->hours.' '.($extension->hours === 1 ? 'hour' : 'hours');
+
+        foreach ([
+            [LedgerEntryType::Earning, $earning, "Trip {$booking->reference}: extended {$hours}", 'earning'],
+            [LedgerEntryType::Commission, -$commission, 'Commission '.Money::percent($commissionBp).' of the extra charter', 'commission'],
+            [LedgerEntryType::Gratuity, $gratuity, 'Gratuity (extension)', 'gratuity'],
+        ] as [$type, $cents, $description, $part]) {
+            if ($cents !== 0) {
+                $this->write($owner, $booking, $type, $cents, LedgerEntryStatus::Pending, $availableAt, $description, $key($part), ['extension' => $extension->ulid]);
+            }
         }
     }
 

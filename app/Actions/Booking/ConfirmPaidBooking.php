@@ -40,10 +40,14 @@ class ConfirmPaidBooking
         private SettingsService $settings,
         private SavedCards $cards,
         private LedgerService $ledger,
+        private ConfirmPaidExtension $extensions,
     ) {}
 
     public function handle(Payment $payment, Intent $intent): Booking
     {
+        if ($payment->kind === 'extension') {
+            return $this->extensions->handle($payment, $intent); // 8.5: a trip extension's own payment
+        }
         $confirmed = false;
 
         $booking = DB::transaction(function () use ($payment, $intent, &$confirmed) {

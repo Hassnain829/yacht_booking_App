@@ -7,6 +7,7 @@ use App\Enums\PaymentIntentStatus;
 use App\Models\Booking;
 use App\Services\BookingService;
 use App\Services\Payments\PaymentGateway;
+use App\Services\TripExtensionService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -22,7 +23,7 @@ class ExpireBookingHolds extends Command
 
     protected $description = 'Mark holds that ran out as expired and cancel their open payments';
 
-    public function handle(BookingService $bookings, PaymentGateway $gateway): int
+    public function handle(BookingService $bookings, PaymentGateway $gateway, TripExtensionService $extensions): int
     {
         $count = 0;
         Booking::query()->where('status', BookingStatus::Hold)->where('hold_expires_at', '<=', now())->orderBy('id')
@@ -48,6 +49,7 @@ class ExpireBookingHolds extends Command
             });
 
         $this->info("Expired {$count} ".($count === 1 ? 'hold' : 'holds').'.');
+        $this->info('Expired '.$extensions->expireHolds().' trip extension holds.'); // 8.5
 
         return self::SUCCESS;
     }

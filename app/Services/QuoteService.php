@@ -183,6 +183,56 @@ class QuoteService
         );
     }
 
+    /**
+     * A trip extension's price (PLAN §7.9, 8.5) from the booking's pricing snapshot — the rates at booking time, the
+     * weekend rate when the trip had it — never today's: charter = hourly rate × hours, captain = captain rate ×
+     * hours, tax on both, the booking's gratuity % of both. No cleaning, package, add-ons or promo; a fixed length
+     * price doesn't apply (the hourly rate does). Payees as in quote(): an owner's boat / captain is paid to them.
+     *
+     * @param  array<string, mixed>  $snapshot  bookings.pricing_snapshot
+     */
+    public function extension(array $snapshot, int $hours): Quote
+    {
+        if ($hours < 1) {
+            throw QuoteException::on('hours', 'Choose at least one more hour.');
+        }
+        $rate = max(0, (int) ($snapshot['rate_cents'] ?? $snapshot['hourly_rate_cents'] ?? 0));
+        $captainRate = max(0, (int) ($snapshot['captain_rate_cents'] ?? 0));
+        $taxRateBp = max(0, (int) ($snapshot['tax_rate_bp'] ?? 0));
+        $gratuityPct = max(0, (int) ($snapshot['gratuity_pct'] ?? 0));
+        $ownerBoat = ($snapshot['ownership'] ?? null) === 'owner';
+        $ownerCaptains = ($snapshot['captain_source'] ?? null) === CaptainSource::Owner->value;
+        $weekend = (bool) ($snapshot['weekend'] ?? false);
+        $crew = (int) ($snapshot['crew_count'] ?? 1);
+        $hrs = $hours.' '.Str::plural('hr', $hours);
+
+        $charter = $rate * $hours;
+        $captain = $captainRate * $hours;
+        $lines = [new QuoteLine(BookingItemType::Charter, 'charter', 'Extra time · yacht charter', Money::format($rate).'/hr × '.$hrs.($weekend ? ' · weekend rate' : ''),
+            $hours, $rate, $charter, $ownerBoat ? Payee::Owner : Payee::Platform)];
+        if ($captain > 0) {
+            $lines[] = new QuoteLine(BookingItemType::Captain, 'captain', $crew > 1 ? "Extra time · captain & crew ({$crew})" : 'Extra time · captain',
+                Money::format($captainRate).'/hr × '.$hrs, $hours, $captainRate, $captain, $ownerCaptains ? Payee::Owner : Payee::Platform);
+        }
+        $subtotal = $charter + $captain;
+        $tax = (int) round($subtotal * $taxRateBp / 10000);
+        $gratuity = (int) round($subtotal * $gratuityPct / 100);
+        $adjustments = [];
+        if ($tax > 0) {
+            $adjustments[] = new QuoteLine(BookingItemType::Tax, 'tax', 'Taxes', Money::percent($taxRateBp).' of '.Money::format($subtotal), 1, $tax, $tax, Payee::Platform);
+        }
+        if ($gratuity > 0) {
+            $adjustments[] = new QuoteLine(BookingItemType::Gratuity, 'gratuity', "Crew gratuity ({$gratuityPct}%)", 'Of the extra charter and captain', 1, $gratuity, $gratuity, $ownerCaptains ? Payee::Owner : Payee::Captain);
+        }
+
+        return new Quote(
+            hours: $hours, guests: 0, weekend: $weekend, hourlyRateCents: $rate, fixedPriceCents: null,
+            lines: $lines, adjustments: $adjustments, charterCents: $charter, captainCents: $captain, subtotalCents: $subtotal,
+            promoCode: null, promoRejection: null, discountCents: 0, taxCents: $tax, gratuityPct: $gratuityPct,
+            gratuityCents: $gratuity, totalCents: $subtotal + $tax + $gratuity, pricingSnapshot: $snapshot,
+        );
+    }
+
     /** An amount with the weekend multiplier, rounded to whole dollars (as the mockup does for the hourly rate). */
     private function weekendAmount(int $cents, int $multiplierBp): int
     {

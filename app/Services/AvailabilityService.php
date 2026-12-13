@@ -6,6 +6,7 @@ use App\Exceptions\AvailabilityException;
 use App\Models\Boat;
 use App\Models\BoatBlock;
 use App\Models\Booking;
+use App\Models\BookingExtension;
 use App\Models\Captain;
 use App\Models\CaptainUnavailability;
 use App\Models\Experience;
@@ -27,6 +28,9 @@ use Carbon\CarbonImmutable;
  *  - the trip [start, start + hours) doesn't touch a block (the boat's, or a fleet-wide one), nor another trip
  *    that takes the boat's time (confirmed, or a hold / request that hasn't run out) widened by the boat's buffer;
  *  - and, for a boat that takes one booking a day, no other trip starts that day.
+ *
+ * Since 8.5 a trip extension waiting for payment (BookingExtension::holding) counts as busy too — for the boat and
+ * for its captain — so nobody else can take the extra time while the guest pays.
  *
  * busyIntervals() is the one source of the boat's busy time: the booking card, holds (4.5), captain offers
  * and trip extensions (Phase 8) all read it, so they can never disagree. A day or a month needs one query for
@@ -146,10 +150,23 @@ class AvailabilityService
                 'trip_starts_at' => $trip->starts_at,
             ]);
 
+        // 8.5: a trip extension waiting for payment takes the extra time already (old end → new end, + the buffer).
+        $extensions = BookingExtension::query()->holding()
+            ->whereHas('booking', fn ($booking) => $booking->where('boat_id', $boat->getKey())->takingTime())
+            ->where('old_ends_at', '<', $to->addMinutes($buffer))->where('new_ends_at', '>', $from->subMinutes($buffer))
+            ->when($ignore, fn ($query) => $query->where('booking_id', '!=', $ignore->getKey()))
+            ->with('booking:id,starts_at')->get(['id', 'booking_id', 'old_ends_at', 'new_ends_at'])
+            ->map(fn (BookingExtension $extension) => [
+                'kind' => 'booking',
+                'starts_at' => $extension->old_ends_at->subMinutes($buffer),
+                'ends_at' => $extension->new_ends_at->addMinutes($buffer),
+                'trip_starts_at' => $extension->booking->starts_at,
+            ]);
+
         $blocks = BoatBlock::query()->overlapping($boat, $from, $to)->get(['starts_at', 'ends_at'])
             ->map(fn (BoatBlock $block) => ['kind' => 'block', 'starts_at' => $block->starts_at, 'ends_at' => $block->ends_at, 'trip_starts_at' => null]);
 
-        return $trips->concat($blocks)->sortBy(fn (array $interval) => $interval['starts_at']->getTimestamp())->values()->all();
+        return $trips->concat($extensions)->concat($blocks)->sortBy(fn (array $interval) => $interval['starts_at']->getTimestamp())->values()->all();
     }
 
     /**
@@ -175,12 +192,24 @@ class AvailabilityService
                 'booking_id' => (int) $trip->getKey(),
             ]);
 
+        $extensions = BookingExtension::query()->holding()
+            ->whereHas('booking', fn ($booking) => $booking->where('captain_id', $captain->getKey())->takingTime())
+            ->where('old_ends_at', '<', $to->addMinutes($turnaround))->where('new_ends_at', '>', $from->subMinutes($turnaround))
+            ->when($ignore, fn ($query) => $query->where('booking_id', '!=', $ignore->getKey()))
+            ->get(['booking_id', 'old_ends_at', 'new_ends_at'])
+            ->map(fn (BookingExtension $extension) => [
+                'kind' => 'trip',
+                'starts_at' => $extension->old_ends_at->subMinutes($turnaround),
+                'ends_at' => $extension->new_ends_at->addMinutes($turnaround),
+                'booking_id' => (int) $extension->booking_id,
+            ]);
+
         $off = CaptainUnavailability::query()->where('captain_id', $captain->getKey())
             ->where('starts_at', '<', $to)->where('ends_at', '>', $from)
             ->get(['starts_at', 'ends_at'])
             ->map(fn (CaptainUnavailability $day) => ['kind' => 'off', 'starts_at' => $day->starts_at, 'ends_at' => $day->ends_at, 'booking_id' => null]);
 
-        return $trips->concat($off)->sortBy(fn (array $interval) => $interval['starts_at']->getTimestamp())->values()->all();
+        return $trips->concat($extensions)->concat($off)->sortBy(fn (array $interval) => $interval['starts_at']->getTimestamp())->values()->all();
     }
 
     /**

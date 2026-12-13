@@ -13,6 +13,7 @@ use App\Models\BookingComplaint;
 use App\Services\CancellationPolicyService;
 use App\Services\PublicCatalog;
 use App\Services\ReceiptService;
+use App\Services\TripExtensionService;
 use App\Support\Booking\CancelReasons;
 use App\Support\Booking\ComplaintWindow;
 use Carbon\CarbonImmutable;
@@ -81,6 +82,10 @@ class TripController extends Controller
             'tripRan' => ComplaintWindow::tripRan($booking, $now),
             'categories' => ComplaintCategory::options(),
             'maxPhotos' => BookingComplaint::MAX_PHOTOS,
+            // 8.5: while the trip runs (start → end), what can be added now (the card says why not after the cut-off).
+            'extend' => $booking->status === BookingStatus::Confirmed && $booking->starts_at->lessThanOrEqualTo($now) && $booking->ends_at->greaterThan($now)
+                ? app(TripExtensionService::class)->options($booking, $now) : null,
+            'openExtension' => $booking->extensions()->holding($now)->latest('id')->first(),
         ]);
     }
 

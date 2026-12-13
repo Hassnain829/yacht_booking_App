@@ -178,6 +178,12 @@ class Booking extends Model
             && $this->captain_source === CaptainSource::Platform && $this->starts_at->greaterThan($now ?? CarbonImmutable::now());
     }
 
+    /** @return HasMany<BookingExtension, $this> */
+    public function extensions(): HasMany
+    {
+        return $this->hasMany(BookingExtension::class)->orderBy('id');
+    }
+
     /** @return HasMany<BookingStatusHistory, $this> */
     public function statusHistory(): HasMany
     {

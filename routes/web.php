@@ -5,6 +5,7 @@ use App\Http\Controllers\Account\PaymentMethodController as AccountPaymentMethod
 use App\Http\Controllers\Account\ProfileController as AccountProfileController;
 use App\Http\Controllers\Account\SessionController as AccountSessionController;
 use App\Http\Controllers\Account\TripController as AccountTripController;
+use App\Http\Controllers\Account\TripExtensionController as AccountTripExtensionController;
 use App\Http\Controllers\Account\TwoFactorController as AccountTwoFactorController;
 use App\Http\Controllers\Admin\AddonController as AdminAddonController;
 use App\Http\Controllers\Admin\AmenityController as AdminAmenityController;
@@ -229,6 +230,16 @@ Route::prefix('account')->name('account.')->middleware(['auth', 'active'])->grou
         ->middleware('throttle:files')->name('trips.receipt');
     Route::post('/trips/{booking}/cancel', [AccountTripController::class, 'cancel'])->where('booking', '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}')
         ->middleware(['throttle:cancel', 'idempotent'])->name('trips.cancel');
+    // Extend your trip (8.5, §7.9): during the trip, whole hours, only while the boat and the captain are free; a hold,
+    // then its own payment — confirmed only by the provider (ConfirmPaidExtension).
+    Route::controller(AccountTripExtensionController::class)->prefix('trips/{booking}/extend')->name('trips.extension.')
+        ->where(['booking' => '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}', 'extension' => '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}'])->group(function () {
+            Route::post('/', 'store')->middleware(['throttle:payment', 'idempotent'])->name('store');
+            Route::get('/{extension}', 'show')->name('show');
+            Route::post('/{extension}/pay', 'pay')->middleware(['throttle:payment', 'idempotent'])->name('pay');
+            Route::get('/{extension}/complete', 'complete')->middleware('throttle:payment')->name('complete');
+            Route::post('/{extension}/test-card', 'testCard')->middleware(['throttle:payment', 'idempotent'])->name('test-card'); // fake gateway only (404 otherwise)
+        });
     // Report a problem (7.4): after the trip, within the complaint window, once; photos go to the private disk.
     Route::post('/trips/{booking}/complaint', [AccountComplaintController::class, 'store'])->where('booking', '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}')
         ->middleware(['throttle:complaints', 'idempotent'])->name('trips.complaint');

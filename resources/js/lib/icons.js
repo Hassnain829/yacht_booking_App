@@ -138,6 +138,7 @@ import {
     FilePenLine,
     ReceiptText,
     TimerOff,
+    ClockPlus,
 } from 'lucide';
 
 /*
@@ -161,6 +162,7 @@ const Youtube = [
 ];
 
 export const icons = {
+    ClockPlus,
     AlarmClock,
     BellRing,
     FilePenLine,

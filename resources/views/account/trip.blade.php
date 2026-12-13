@@ -39,6 +39,7 @@
     $flash = match (session('status')) {
         'cancelled-refund-requested' => 'Your trip is cancelled. Your refund is being reviewed by our team, and we\'ll email you when it\'s sent.',
         'cancelled' => 'Your trip is cancelled. A confirmation is on its way to your email.',
+        'extended' => 'Your trip is extended. A receipt and the updated calendar file are on their way to your email.',
         default => null,
     };
     $facts = [
@@ -122,6 +123,49 @@
                             @endif
                         @else
                             <p class="mt-3 flex items-start gap-2 text-sm leading-relaxed text-navy-600"><i data-lucide="ship-wheel" class="h-5 w-5 shrink-0 text-brass-500"></i>We're assigning a licensed USCG captain to your trip. You'll get an email with their name as soon as it's confirmed.</p>
+                        @endif
+                    </section>
+                @endif
+
+                {{-- Extend your trip (8.5): while the trip runs, until the cut-off; whole hours the yacht and the captain have free --}}
+                @if ($extend !== null)
+                    @php
+                        $extendErrors = $errors->getBag('extend');
+                    @endphp
+                    <section id="extend" class="scroll-mt-28 rounded-3xl bg-white p-6 shadow-xs ring-1 ring-navy-100 md:p-7" aria-labelledby="extend-title">
+                        <h2 id="extend-title" class="flex items-center gap-2 text-lg font-extrabold text-navy-950"><i data-lucide="clock-plus" class="h-5 w-5 text-brass-500"></i>Extend your trip</h2>
+                        @if ($extendErrors->any())
+                            <p class="mt-4 rounded-2xl bg-red-50 p-4 text-sm font-semibold text-red-700 ring-1 ring-red-200" role="alert">{{ $extendErrors->first() }}</p>
+                        @endif
+                        @if ($openExtension)
+                            <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brass-50 p-4 text-sm text-navy-700 ring-1 ring-brass-200">
+                                <span>We're holding <strong class="text-navy-950">+{{ $openExtension->hours }} {{ Str::plural('hour', $openExtension->hours) }}</strong> for you until {{ $openExtension->hold_expires_at->setTimezone($tz)->format('g:i A') }}.</span>
+                                <x-button :href="route('account.trips.extension.show', [$trip, $openExtension])" variant="dark" size="sm">Continue to payment</x-button>
+                            </div>
+                        @endif
+                        @if ($extend['available'])
+                            <p class="mt-3 text-sm leading-relaxed text-navy-600">Having a great time? Add whole hours while the yacht and your captain are free. You can extend until {{ $extend['cutoff_at']->setTimezone($tz)->format('g:i A') }}.</p>
+                            <form method="POST" action="{{ route('account.trips.extension.store', $trip) }}" class="mt-5">
+                                @csrf
+                                <input type="hidden" name="idempotency_key" value="{{ Str::uuid() }}">
+                                <fieldset class="space-y-3">
+                                    <legend class="sr-only">How much time to add</legend>
+                                    @foreach ($extend['options'] as $option)
+                                        <label class="flex cursor-pointer items-center gap-4 rounded-2xl p-4 ring-1 ring-navy-100 transition hover:ring-navy-300 has-checked:ring-2 has-checked:ring-navy-950">
+                                            <input type="radio" name="hours" value="{{ $option['hours'] }}" class="h-4 w-4 shrink-0 accent-navy-950" required @checked($loop->first)>
+                                            <span class="min-w-0 flex-1">
+                                                <span class="block text-sm font-bold text-navy-950">+{{ $option['hours'] }} {{ Str::plural('hour', $option['hours']) }}</span>
+                                                <span class="block text-xs text-navy-500">Ends at {{ $option['ends_at']->setTimezone($tz)->format('g:i A') }}</span>
+                                            </span>
+                                            <span class="text-sm font-extrabold text-navy-950">{{ money($option['total_cents'], 'always') }}</span>
+                                        </label>
+                                    @endforeach
+                                </fieldset>
+                                <p class="mt-3 text-xs text-navy-500">Prices at your booking's rates, with tax and your gratuity. Extensions can't be refunded once paid.</p>
+                                <x-button type="submit" variant="dark" class="mt-5" icon="arrow-right">Continue to payment</x-button>
+                            </form>
+                        @else
+                            <p class="mt-3 flex items-start gap-2 text-sm leading-relaxed text-navy-600"><i data-lucide="info" class="h-5 w-5 shrink-0 text-brass-500"></i><span>{{ $extend['reason'] }} Questions? Call us at <a href="tel:{{ preg_replace('/[^0-9+]/', '', config('site.business.phone')) }}" class="font-bold text-navy-950 underline">{{ config('site.business.phone') }}</a>.</span></p>
                         @endif
                     </section>
                 @endif
