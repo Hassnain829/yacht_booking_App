@@ -15,7 +15,7 @@
     $rows = [
         ['Pending', $owed['pending'], 'Trips not released yet (they are released after each trip).'],
         ['On hold', $owed['on_hold'], 'Trips with an open guest report.'],
-        ['Available to owners', $owed['available'], 'Owners can ask for it.'],
+        ['Available to owners and captains', $owed['available'], 'Owners can ask for it; captains are paid by bank transfer (Admin → Captains → Pay).'],
         ['Withdrawals being sent', $owed['in_progress'], 'Asked for and waiting for your approval or Stripe.'],
     ];
     $monthRows = [
@@ -23,6 +23,7 @@
         ['Refunded to guests', -$month['refunded'], false],
         ['Card fees (Stripe)', -$month['fees'], false],
         ['Owners\' share (after commission)', -$month['owners'], false],
+        ['Captains\' pay and gratuity', -$month['captains'], false],
         ['Platform share', $month['platform'], true],
     ];
     $signed = fn (int $cents) => $cents < 0 ? '−'.money(-$cents, 'always') : money($cents, 'always');
@@ -40,8 +41,8 @@
 
     <div class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <x-admin.stat label="In your Stripe balance" :value="$balance ? money($balance->totalCents(), 'always') : '—'" :note="$balance ? money($balance->availableCents, 'always').' available · '.money($balance->pendingCents, 'always').' pending' : 'Stripe could not be reached'" icon="landmark" />
-        <x-admin.stat label="Owed to owners" :value="money($owed['total'], 'always')" :note="$owed['accounts'].' '.Str::plural('owner', $owed['accounts']).' · kept in Stripe until their withdrawal'" icon="hand-coins" />
-        <x-admin.stat label="Yours to pay out now" :value="money($payable, 'always')" note="Available, beyond what owners are owed" icon="wallet" tone="dark" />
+        <x-admin.stat label="Owed to owners and captains" :value="money($owed['total'], 'always')" :note="$owed['accounts'].' '.Str::plural('account', $owed['accounts']).' · kept in Stripe until they are paid'" icon="hand-coins" />
+        <x-admin.stat label="Yours to pay out now" :value="money($payable, 'always')" note="Available, beyond what owners and captains are owed" icon="wallet" tone="dark" />
     </div>
 
     <div class="mt-4 flex flex-wrap items-center gap-3">
@@ -57,7 +58,7 @@
 
     <div class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div class="min-w-0 space-y-6">
-            <x-admin.card title="What is owed to owners">
+            <x-admin.card title="What is owed to owners and captains">
                 <ul class="divide-y divide-navy-100 text-sm">
                     @foreach ($rows as [$label, $cents, $note])
                         <li class="flex items-center justify-between gap-4 py-3 first:pt-0">

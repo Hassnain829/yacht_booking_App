@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\BoatOwnership;
 use App\Enums\BookingItemType;
 use App\Enums\BookingStatus;
+use App\Enums\CaptainSource;
 use App\Enums\ComplaintStatus;
 use App\Enums\LedgerAccount;
 use App\Enums\LedgerEntryStatus;
@@ -14,6 +15,7 @@ use App\Enums\RefundStatus;
 use App\Models\Booking;
 use App\Models\BookingComplaint;
 use App\Models\BookingItem;
+use App\Models\Captain;
 use App\Models\Dispute;
 use App\Models\LedgerEntry;
 use App\Models\Payout;
@@ -49,6 +51,13 @@ use Illuminate\Support\Fluent;
  * A withdrawal (7.5) reserves its amount at once (a − `payout` entry, counted as available, so it can't be asked
  * for twice); it becomes `paid` when the money is sent, or is reversed when the team rejects the withdrawal. The
  * team's adjustments (+ / −, 7.5) are available at once.
+ *
+ * Captains (8.4, D29) — account_type `captain`, the captain's login: when a trip one of our captains drove ends
+ * (completed, or a no-show — they were at the dock), their pay fixed at assignment (`bookings.captain_pay_cents`)
+ * and the guest's gratuity (the lines paid to the captain) are written, pending until the same 72 h after the trip,
+ * released with the trip by `ledger:release` (so an open report keeps them waiting too). A report about our captain
+ * can take a deduction from that trip's pay (D29). The team pays captains by bank transfer and records it (a paid
+ * `payout`, D31); corrections are adjustments. An owner-captained trip writes nothing for captains.
  *
  * Every entry has a unique key, so a replayed webhook or a retried job never writes it twice.
  */
@@ -90,6 +99,67 @@ final class LedgerService
         $write(LedgerEntryType::Earning, $earning, "Trip {$booking->reference}", ['lines' => $breakdown]);
         $write(LedgerEntryType::Commission, -$commission, 'Commission '.Money::percent($commissionBp).' of the charter', ['commission_bp' => $commissionBp, 'charter_cents' => $charter]);
         $write(LedgerEntryType::Gratuity, $gratuity, 'Gratuity', []);
+    }
+
+    /**
+     * 8.4: our captain's pay for a trip that ran (completed or no-show), inside the transaction that ended it, the
+     * booking locked. Idempotent; nothing when the owner captained, no captain was down for it, or they have no login.
+     */
+    public function recordCaptainTrip(Booking $booking): void
+    {
+        if ($booking->captain_id === null || $booking->captain_source !== CaptainSource::Platform
+            || ! in_array($booking->status, [BookingStatus::Completed, BookingStatus::NoShow], true)) {
+            return;
+        }
+        $captain = Captain::withTrashed()->find($booking->captain_id);
+        $user = $captain?->user_id === null ? null : User::withTrashed()->find($captain->user_id);
+        if ($user === null || LedgerEntry::query()->where('idempotency_key', $this->key($booking, 'captain-earning'))->exists()) {
+            return;
+        }
+
+        $booking->loadMissing('items');
+        $availableAt = CarbonImmutable::parse($booking->ends_at)->addHours(max(0, (int) $this->settings->get('payout_delay_hours', 72)));
+        $pay = (int) ($booking->captain_pay_cents ?? 0);
+        $gratuity = (int) $booking->items->filter(fn (BookingItem $item) => $item->payee === Payee::Captain && $item->type === BookingItemType::Gratuity
+            && $item->booking_extension_id === null)->sum('amount_cents');
+
+        $this->write($user, $booking, LedgerEntryType::Earning, $pay, LedgerEntryStatus::Pending, $availableAt,
+            "Trip {$booking->reference}", $this->key($booking, 'captain-earning'), ['captain' => $captain->ulid, 'hours' => (int) $booking->hours], account: LedgerAccount::Captain);
+        if ($gratuity > 0) {
+            $this->write($user, $booking, LedgerEntryType::Gratuity, $gratuity, LedgerEntryStatus::Pending, $availableAt,
+                'Gratuity', $this->key($booking, 'captain-gratuity'), [], account: LedgerAccount::Captain);
+        }
+    }
+
+    /** D29: what a deduction from our captain can take at most — their pay and gratuity for that trip. */
+    public function captainDeductibleCents(Booking $booking): int
+    {
+        return max(0, (int) LedgerEntry::query()->where('booking_id', $booking->getKey())->where('account_type', LedgerAccount::Captain)
+            ->whereIn('type', LedgerEntryType::tripTypes())->where('status', '!=', LedgerEntryStatus::Reversed)->sum('amount_cents'));
+    }
+
+    /**
+     * D29: a deduction from our captain's pay after a report about them (inside ComplaintService's transaction). It
+     * waits with the trip's pay and is released with it, like an owner's deduction.
+     */
+    public function deductCaptain(BookingComplaint $complaint, Booking $booking, int $cents, User $admin, string $note): LedgerEntry
+    {
+        $earning = LedgerEntry::query()->where('booking_id', $booking->getKey())->where('account_type', LedgerAccount::Captain)
+            ->where('type', LedgerEntryType::Earning)->firstOrFail();
+        $status = in_array($earning->status, [LedgerEntryStatus::Pending, LedgerEntryStatus::OnHold], true) ? LedgerEntryStatus::Pending : LedgerEntryStatus::Available;
+
+        return $this->write($earning->account, $booking, LedgerEntryType::Deduction, -$cents, $status,
+            $status === LedgerEntryStatus::Pending ? ($earning->available_at ?? CarbonImmutable::now()) : null,
+            "Complaint on trip {$booking->reference}: ".$note, 'complaint:'.$complaint->getKey().':captain-deduction',
+            ['complaint' => $complaint->ulid], by: $admin, complaint: $complaint, account: LedgerAccount::Captain);
+    }
+
+    /** D31: the team paid a captain by bank transfer and recorded it (inside WithdrawalService, the captain locked). */
+    public function recordCaptainPayment(Payout $payout, User $captain, User $admin): LedgerEntry
+    {
+        return $this->write($captain, null, LedgerEntryType::Payout, -$payout->amount_cents, LedgerEntryStatus::Paid, null,
+            "Payment {$payout->reference}".($payout->manual_reference ? " ({$payout->manual_reference})" : ''), 'payout:'.$payout->getKey().':captain-payment',
+            ['payout' => $payout->ulid], by: $admin, payout: $payout, account: LedgerAccount::Captain);
     }
 
     /**
@@ -338,12 +408,12 @@ final class LedgerService
      * 7.5: the team's correction (+ or −), available at once. `$key` is the admin form's idempotency key: the same
      * form sent twice writes one entry.
      */
-    public function adjust(User $owner, int $cents, string $description, User $admin, string $key): LedgerEntry
+    public function adjust(User $owner, int $cents, string $description, User $admin, string $key, LedgerAccount $account = LedgerAccount::Owner): LedgerEntry
     {
         $key = 'adjustment:'.$key;
 
         return LedgerEntry::query()->where('idempotency_key', $key)->first()
-            ?? $this->write($owner, null, LedgerEntryType::Adjustment, $cents, LedgerEntryStatus::Available, null, $description, $key, [], by: $admin);
+            ?? $this->write($owner, null, LedgerEntryType::Adjustment, $cents, LedgerEntryStatus::Available, null, $description, $key, [], by: $admin, account: $account);
     }
 
     /**
@@ -383,13 +453,15 @@ final class LedgerService
             $gross = (int) $group->whereIn('type', [LedgerEntryType::Earning, LedgerEntryType::Gratuity])->sum('amount_cents');
             $commission = -(int) $group->where('type', LedgerEntryType::Commission)->sum('amount_cents');
             $refunded = -(int) $group->where('type', LedgerEntryType::RefundReversal)->sum('amount_cents');
+            $tip = (int) $group->where('type', LedgerEntryType::Gratuity)->sum('amount_cents');
             $net = (int) $group->sum('amount_cents');
             $status = $earning->status;
             $fullyRefunded = $refunded > 0 && $net <= 0;
             $detail = array_filter([
                 $booking->boat?->title,
                 $booking->hours.' hrs',
-                money($gross, 'never').' gross − '.money($commission, 'never').' commission',
+                $commission > 0 ? money($gross, 'never').' gross − '.money($commission, 'never').' commission'
+                    : ($tip > 0 ? money($gross - $tip, 'always').' pay + '.money($tip, 'always').' gratuity' : null),
                 $refunded > 0 ? 'cancelled · '.money($refunded, 'never').' refunded' : null,
             ]);
 
@@ -407,13 +479,13 @@ final class LedgerService
             ]);
         })->values();
 
-        $rows = $rows->concat($others->map(function (LedgerEntry $entry) use ($tz) {
+        $rows = $rows->concat($others->map(function (LedgerEntry $entry) use ($tz, $account) {
             $sending = $entry->type === LedgerEntryType::Payout && $entry->status === LedgerEntryStatus::Available; // reserved, not sent yet
 
             return new Fluent([
                 'date' => $entry->created_at->setTimezone($tz),
                 'kind' => $entry->type->value,
-                'title' => $entry->type->label(),
+                'title' => $entry->type === LedgerEntryType::Payout && $account === LedgerAccount::Captain ? 'Payment' : $entry->type->label(),
                 'detail' => $entry->description,
                 'ref' => $entry->booking?->reference ?? '',
                 'amount_cents' => $entry->amount_cents,
@@ -444,11 +516,11 @@ final class LedgerService
     }
 
     /** @param  array<string, mixed>  $meta */
-    private function write(User $account, ?Booking $booking, LedgerEntryType $type, int $cents, LedgerEntryStatus $status, ?CarbonImmutable $availableAt, string $description, string $key, array $meta, ?Refund $refund = null, ?User $by = null, ?BookingComplaint $complaint = null, ?Payout $payout = null): LedgerEntry
+    private function write(User $holder, ?Booking $booking, LedgerEntryType $type, int $cents, LedgerEntryStatus $status, ?CarbonImmutable $availableAt, string $description, string $key, array $meta, ?Refund $refund = null, ?User $by = null, ?BookingComplaint $complaint = null, ?Payout $payout = null, LedgerAccount $account = LedgerAccount::Owner): LedgerEntry
     {
         return tap((new LedgerEntry)->forceFill([
-            'account_type' => LedgerAccount::Owner,
-            'account_id' => $account->getKey(),
+            'account_type' => $account,
+            'account_id' => $holder->getKey(),
             'booking_id' => $booking?->getKey(),
             'refund_id' => $refund?->getKey(),
             'complaint_id' => $complaint?->getKey(),

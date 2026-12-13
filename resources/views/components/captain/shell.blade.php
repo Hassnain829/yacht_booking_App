@@ -16,6 +16,7 @@
         'dashboard' => ['Dashboard', route('captain.dashboard')],
         'offers' => ['Trip offers', route('captain.offers.index')],
         'trips' => ['My trips', route('captain.trips.index')],
+        'earnings' => ['Earnings', route('captain.earnings')],
         'availability' => ['Availability', route('captain.availability')],
         'profile' => ['Profile', route('captain.profile')],
     ];

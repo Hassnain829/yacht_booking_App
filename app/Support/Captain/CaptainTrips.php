@@ -96,7 +96,7 @@ final class CaptainTrips
 
         return new Fluent($this->base($booking) + [
             'kind' => 'trip',
-            'pay_cents' => $this->eligibility->payFor($captain, $booking),
+            'pay_cents' => $booking->captain_pay_cents ?? $this->eligibility->payFor($captain, $booking), // fixed when they got it (8.4)
             'acknowledged' => $booking->captain_acknowledged_at !== null,
             'assigned_directly' => $booking->captain_assigned_via === CaptainAssignedVia::Direct,
             'upcoming' => $booking->status === BookingStatus::Confirmed && $booking->ends_at->isFuture(),

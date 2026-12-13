@@ -39,6 +39,8 @@ final class AdminSummary
             ['landmark', 'Withdrawals to approve', Payout::query()->whereIn('status', [PayoutStatus::Requested, PayoutStatus::Failed])->count(), route('admin.payouts.index')],
             ['message-square-warning', 'Open complaints', BookingComplaint::query()->where('status', ComplaintStatus::Open)->count(), route('admin.complaints.index')],
             ['ship-wheel', 'Trips without a captain', Booking::query()->needsCaptain()->count(), route('admin.bookings.index', ['captain' => 'none', 'when' => 'upcoming'])],
+            ['timer-off', 'Offers expired, no captain', Booking::query()->captainOffersExpired()->count(), route('admin.bookings.index', ['captain' => 'expired', 'when' => 'upcoming'])],
+            ['bell-ring', 'Trips not acknowledged', Booking::query()->captainNotAcknowledged()->count(), route('admin.bookings.index', ['captain' => 'unacknowledged', 'when' => 'upcoming'])],
             ['id-card', 'Captain applications', Captain::query()->where('application_status', CaptainApplicationStatus::Pending)->whereNotNull('user_id')->count(), route('admin.captains.index', ['status' => 'applications'])],
             ['file-badge', 'License changes to review', Captain::query()->whereNotNull('license_changes_at')->count(), route('admin.captains.index')],
             ['undo-2', 'Refunds to approve', Refund::query()->awaitingApproval()->count(), route('admin.payments.index', ['tab' => 'refunds'])],

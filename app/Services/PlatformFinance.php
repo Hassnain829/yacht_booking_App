@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\BookingItemType;
+use App\Enums\LedgerAccount;
 use App\Enums\LedgerEntryStatus;
 use App\Enums\LedgerEntryType;
 use App\Enums\PaymentIntentStatus;
@@ -119,7 +120,7 @@ final class PlatformFinance
      * This month's money (Chicago), for information: collected, refunded, card fees, the owners' share (their net
      * ledger entries written this month), the platform's share, and of it our commission and the tax to remit.
      *
-     * @return array{label: string, collected: int, refunded: int, fees: int, owners: int, platform: int, commission: int, tax: int, paid_out: int}
+     * @return array{label: string, collected: int, refunded: int, fees: int, owners: int, captains: int, platform: int, commission: int, tax: int, paid_out: int}
      */
     public function month(?CarbonImmutable $now = null): array
     {
@@ -131,7 +132,8 @@ final class PlatformFinance
         $fees = (int) $paid->sum(fn (Payment $payment) => $payment->fee_cents ?? CancellationPolicyService::estimateFee($payment->amount_cents));
         $refunded = (int) Refund::query()->where('status', RefundStatus::Succeeded)->whereBetween('refunded_at', $range)->sum('amount_cents');
         $entries = LedgerEntry::query()->where('status', '!=', LedgerEntryStatus::Reversed)->where('type', '!=', LedgerEntryType::Payout)->whereBetween('created_at', $range);
-        $owners = (int) (clone $entries)->sum('amount_cents');
+        $owners = (int) (clone $entries)->where('account_type', LedgerAccount::Owner)->sum('amount_cents');
+        $captains = (int) (clone $entries)->where('account_type', LedgerAccount::Captain)->sum('amount_cents'); // 8.4
         $commission = -(int) (clone $entries)->where('type', LedgerEntryType::Commission)->sum('amount_cents');
         $tax = (int) BookingItem::query()->where('type', BookingItemType::Tax)
             ->whereHas('booking.payments', fn ($query) => $query->where('status', PaymentIntentStatus::Succeeded)->whereBetween('paid_at', $range))->sum('amount_cents');
@@ -143,7 +145,8 @@ final class PlatformFinance
             'refunded' => $refunded,
             'fees' => $fees,
             'owners' => $owners,
-            'platform' => $collected - $refunded - $fees - $owners,
+            'captains' => $captains,
+            'platform' => $collected - $refunded - $fees - $owners - $captains,
             'commission' => $commission,
             'tax' => $tax,
             'paid_out' => $paidOut,

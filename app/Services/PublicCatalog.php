@@ -381,11 +381,10 @@ class PublicCatalog
             default => 'Licensed captain',
         };
         $years = (int) $captain->years_experience;
-        $words = preg_split('/\s+/', trim((string) preg_replace('/^capt(ain)?\.?\s+/i', '', $captain->name))) ?: [];
 
         return [
             'name' => $captain->name,
-            'initials' => Str::upper(collect($words)->filter()->take(2)->map(fn (string $word) => Str::substr($word, 0, 1))->implode('')),
+            'initials' => $captain->initials(),
             'role' => $years > 0 ? $license.' · '.$years.' '.Str::plural('year', $years) : $license,
             'bio' => blank($captain->bio) ? null : Str::limit(trim((string) $captain->bio), 160),
             'photo' => blank($captain->photo_path) ? null : $this->path($captain->photo_path),

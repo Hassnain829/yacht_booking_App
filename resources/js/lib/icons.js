@@ -133,6 +133,11 @@ import {
     Wine,
     X,
     Zap,
+    AlarmClock,
+    BellRing,
+    FilePenLine,
+    ReceiptText,
+    TimerOff,
 } from 'lucide';
 
 /*
@@ -156,6 +161,11 @@ const Youtube = [
 ];
 
 export const icons = {
+    AlarmClock,
+    BellRing,
+    FilePenLine,
+    ReceiptText,
+    TimerOff,
     Anchor,
     ArrowDown,
     ArrowLeft,

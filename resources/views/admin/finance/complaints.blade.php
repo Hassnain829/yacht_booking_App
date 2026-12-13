@@ -5,6 +5,9 @@
     first) and closed ones. Resolving is a sensitive action (a reason + the password, audit-logged): no action, a
     deduction from the owner (up to the trip's owner earnings), a refund to the guest (up to what is left of the
     payment), both, or reject. pages/admin-complaints.js shows only the amount fields the chosen outcome takes.
+    D29 (8.4): each report says whose captain drove (`bookings.captain_source`); on a trip with our captain the owner
+    deduction carries a warning (allowed — one report can be about the boat and the captain), and the team can take a
+    deduction from our captain's pay for that trip instead.
 --}}
 @php
     $tz = config('app.display_timezone');
@@ -30,6 +33,7 @@
             @php
                 $booking = $c->booking;
                 $onHold = $held[$c->getKey()] ?? 0;
+                $ourCaptain = $booking->captain_source === App\Enums\CaptainSource::Platform;
             @endphp
             <article id="complaint-{{ $c->ulid }}" class="scroll-mt-24 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-navy-100 md:p-6">
                 <div class="flex flex-wrap items-center gap-2">
@@ -52,7 +56,14 @@
                         @endif
                     </div>
                     <div class="min-w-0 rounded-xl p-4 ring-1 ring-navy-100">
-                        <p class="text-xs font-bold uppercase tracking-[0.15em] text-navy-400">Owner's response</p>
+                        <p class="flex flex-wrap items-center gap-2 text-sm text-navy-700"><i data-lucide="ship-wheel" class="h-4 w-4 text-brass-500"></i>
+                            @if ($ourCaptain)
+                                <span><span class="font-bold text-navy-950">Our captain</span> · {{ $booking->captain?->name ?? 'none assigned' }}</span>
+                            @else
+                                <span><span class="font-bold text-navy-950">The owner's own captain</span> drove this trip</span>
+                            @endif
+                        </p>
+                        <p class="mt-4 text-xs font-bold uppercase tracking-[0.15em] text-navy-400">Owner's response</p>
                         @if (! $c->owner_id)
                             <p class="mt-2 text-sm text-navy-500">A house boat — no owner to respond.</p>
                         @else
@@ -68,7 +79,8 @@
                 @else
                     <div class="mt-4 space-y-1 text-sm text-navy-600">
                         <p><span class="font-bold text-navy-950">{{ $c->resolution?->label() ?? 'Rejected' }}</span>
-                            @if ($c->deduction_cents > 0) · {{ money($c->deduction_cents, 'always') }} deducted @endif
+                            @if ($c->deduction_cents > 0) · {{ money($c->deduction_cents, 'always') }} deducted from the owner @endif
+                            @if ($c->captain_deduction_cents > 0) · {{ money($c->captain_deduction_cents, 'always') }} deducted from our captain @endif
                             @if ($c->refund) · {{ money($c->refund->amount_cents, 'always') }} refunded ({{ $c->refund->status->label() }}) @endif
                             · {{ $c->resolved_at?->setTimezone($tz)->format('M j, Y') }}{{ $c->resolvedBy ? ' by '.$c->resolvedBy->name : '' }}</p>
                         <p class="whitespace-pre-line break-words text-navy-500">{{ $c->resolution_note }}</p>
@@ -89,7 +101,8 @@
         @foreach ($complaints->getCollection()->filter->isOpen() as $c)
             @php
                 $dialog = 'resolve-'.$c->ulid;
-                $limit = $limits[$c->getKey()] ?? ['deduction' => 0, 'refund' => 0];
+                $limit = $limits[$c->getKey()] ?? ['deduction' => 0, 'refund' => 0, 'captain' => 0];
+                $ourCaptain = $c->booking->captain_source === App\Enums\CaptainSource::Platform;
                 $options = $c->owner_id ? $outcomes : array_diff_key($outcomes, array_flip(['deduction', 'deduction_and_refund']));
             @endphp
             <x-admin.modal :id="$dialog" title="Resolve complaint · {{ $c->booking->reference }}" :open="$reopen($dialog)">
@@ -97,12 +110,18 @@
                     <x-form.select name="outcome" :id="'outcome-'.$c->ulid" label="Outcome" required :options="$options" placeholder="Choose an outcome" :value="old('dialog') === $dialog ? old('outcome') : null" :error="$dialogError($dialog, 'outcome')" data-outcome />
                     @if ($c->owner_id)
                         <div data-outcome-field="deduction">
+                            @if ($ourCaptain)
+                                <p class="mb-3 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 ring-1 ring-amber-200"><i data-lucide="triangle-alert" class="h-4 w-4 shrink-0"></i>Our captain drove this trip. Deduct from the owner only for problems with the boat itself — a problem with the captain comes from our captain's pay below.</p>
+                            @endif
                             <x-form.input name="deduction" :id="'deduction-'.$c->ulid" label="Deduct from the owner (USD)" inputmode="decimal" maxlength="10" placeholder="e.g. 150" :value="old('dialog') === $dialog ? old('deduction') : null" :hint="'Up to '.money($limit['deduction'], 'always').' (this trip\'s owner earnings).'" :error="$dialogError($dialog, 'deduction')" />
                         </div>
                     @endif
                     <div data-outcome-field="refund">
                         <x-form.input name="amount" :id="'refund-'.$c->ulid" label="Refund to the guest (USD)" inputmode="decimal" maxlength="10" placeholder="e.g. 100" :value="old('dialog') === $dialog ? old('amount') : null" :hint="'Up to '.money($limit['refund'], 'always').' (what is left of the payment). Sent to their card at once.'" :error="$dialogError($dialog, 'amount')" />
                     </div>
+                    @if ($ourCaptain && $limit['captain'] > 0)
+                        <x-form.input name="captain_deduction" :id="'captain-deduction-'.$c->ulid" label="Deduct from our captain's pay (USD, optional)" inputmode="decimal" maxlength="10" placeholder="Leave empty for none" :value="old('dialog') === $dialog ? old('captain_deduction') : null" :hint="'Up to '.money($limit['captain'], 'always').' ('.($c->booking->captain?->name ?? 'the captain').'\'s pay for this trip). Not taken when you reject the report.'" :error="$dialogError($dialog, 'captain_deduction')" />
+                    @endif
                     <x-form.textarea name="note" :id="'note-'.$c->ulid" label="Message to the guest and the owner" rows="3" required minlength="10" maxlength="1000" placeholder="What did you decide, and why?" :value="old('dialog') === $dialog ? old('note') : null" :error="$dialogError($dialog, 'note')" />
                 </x-admin.sensitive-form>
             </x-admin.modal>

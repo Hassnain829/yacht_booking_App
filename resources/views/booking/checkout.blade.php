@@ -76,7 +76,7 @@
                         <x-form.input name="email" type="email" label="Email" :value="$booking->contact_email" required maxlength="254" autocomplete="email" placeholder="you@email.com" />
                         <x-form.input name="phone" type="tel" label="Mobile phone" :value="$booking->contact_phone" required maxlength="30" autocomplete="tel" placeholder="(312) 000-0000" />
                     </div>
-                    <p class="mt-4 flex items-center gap-2 text-xs text-navy-500"><i data-lucide="message-circle" class="h-4 w-4 text-brass-500"></i>Your captain will text this number the day before your charter.</p>
+                    <p class="mt-4 flex items-center gap-2 text-xs text-navy-500"><i data-lucide="message-circle" class="h-4 w-4 text-brass-500"></i>Our team texts this number if something about your charter changes.</p>
                 </fieldset>
 
                 {{-- Trip details --}}

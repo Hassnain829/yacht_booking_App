@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\BookingStatus;
 use App\Enums\CaptainAssignedVia;
+use App\Enums\CaptainOfferStatus;
 use App\Enums\CaptainSource;
 use App\Enums\PaymentStatus;
 use Carbon\CarbonImmutable;
@@ -148,6 +149,29 @@ class Booking extends Model
             ->where('captain_source', CaptainSource::Platform)->where('starts_at', '>', $now ?? CarbonImmutable::now());
     }
 
+    /**
+     * 8.3: trips that need a captain whose offers all ran out (no offer open any more) — the admin's action list.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeCaptainOffersExpired(Builder $query, ?CarbonImmutable $now = null): void
+    {
+        $query->needsCaptain($now)
+            ->whereHas('captainOffers', fn (Builder $offers) => $offers->where('status', CaptainOfferStatus::Expired))
+            ->whereDoesntHave('captainOffers', fn (Builder $offers) => $offers->where('status', CaptainOfferStatus::Offered));
+    }
+
+    /**
+     * 8.3: trips the team gave a captain directly that the captain hasn't acknowledged yet (still ahead).
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeCaptainNotAcknowledged(Builder $query, ?CarbonImmutable $now = null): void
+    {
+        $query->where('status', BookingStatus::Confirmed)->whereNotNull('captain_id')->whereNull('captain_acknowledged_at')
+            ->where('captain_assigned_via', CaptainAssignedVia::Direct)->where('starts_at', '>', $now ?? CarbonImmutable::now());
+    }
+
     public function needsCaptain(?CarbonImmutable $now = null): bool
     {
         return $this->status === BookingStatus::Confirmed && $this->captain_id === null
@@ -204,6 +228,9 @@ class Booking extends Model
             'captain_notified_at' => 'immutable_datetime',
             'captain_acknowledged_at' => 'immutable_datetime',
             'captain_ack_reminded_at' => 'immutable_datetime',
+            'captain_pay_cents' => 'integer',
+            'captain_reminded_at' => 'immutable_datetime',
+            'guest_reminded_at' => 'immutable_datetime',
             'captain_source' => CaptainSource::class,
             'captain_assigned_via' => CaptainAssignedVia::class,
             'subtotal_cents' => 'integer',

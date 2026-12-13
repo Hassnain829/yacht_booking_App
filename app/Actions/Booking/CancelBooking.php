@@ -12,6 +12,7 @@ use App\Notifications\TripCancelled;
 use App\Services\AuditService;
 use App\Services\BookingService;
 use App\Services\CancellationPolicyService;
+use App\Services\CaptainOfferService;
 use App\Services\RefundService;
 use App\Support\Booking\CancelReasons;
 use Carbon\CarbonImmutable;
@@ -37,6 +38,7 @@ class CancelBooking
         private CancellationPolicyService $policy,
         private RefundService $refunds,
         private AuditService $audit,
+        private CaptainOfferService $captains,
     ) {}
 
     /**
@@ -69,6 +71,7 @@ class CancelBooking
 
         $this->refunds->notifyGuest($booking, new TripCancelled($booking, $refund, byGuest: true));
         $this->refunds->notifyBusiness(new GuestCancelledTrip($booking, $refund));
+        $this->captains->bookingCancelled($booking); // 8.3: offers withdrawn, the captain told
 
         return [$booking, $refund];
     }
@@ -117,6 +120,7 @@ class CancelBooking
             $refund = $this->refunds->send($refund, notify: false);
         }
         $this->refunds->notifyGuest($booking, new TripCancelled($booking, $refund, byGuest: false));
+        $this->captains->bookingCancelled($booking); // 8.3: offers withdrawn, the captain told
 
         return [$booking, $refund];
     }

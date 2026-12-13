@@ -13,9 +13,11 @@ use App\Models\CaptainTripOffer;
 use App\Models\User;
 use App\Notifications\CaptainTeamAlert;
 use App\Notifications\TripAssigned;
+use App\Notifications\TripCancelledForCaptain;
 use App\Notifications\TripOfferClosed;
 use App\Notifications\TripOffered;
 use App\Notifications\TripUnassigned;
+use App\Notifications\YourCaptain;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -142,15 +144,20 @@ class CaptainOfferService
 
             $now = CarbonImmutable::now();
             $offer->forceFill(['status' => CaptainOfferStatus::Accepted, 'responded_at' => $now])->save();
-            $this->assignFields($booking, $lockedCaptain, CaptainAssignedVia::Offer, acknowledged: true);
+            $this->assignFields($booking, $lockedCaptain, CaptainAssignedVia::Offer, acknowledged: true, payCents: (int) $offer->pay_cents);
             $closed = $this->closeOpenOffers($booking, CaptainOfferStatus::Filled);
             $this->history($booking, "Captain {$lockedCaptain->name} accepted the trip offer.", $captain->user);
             $this->audit->record('booking.captain_assigned', $booking, [], ['captain' => $lockedCaptain->ulid, 'via' => 'offer'], actor: $captain->user);
 
-            return [$booking, $closed];
+            return [$booking, $closed->put('won', true)];
         });
 
+        $won = (bool) $closed->pull('won', false);
         $this->tell($closed, fn (CaptainTripOffer $closedOffer) => new TripOfferClosed($closedOffer));
+        if ($won) {
+            $captain->user?->notify(new TripAssigned($booking, accepted: true)); // 8.3: the confirmation + .ics
+            $this->tellGuest($booking);
+        }
 
         return $booking;
     }
@@ -252,7 +259,7 @@ class CaptainOfferService
 
             $previous = $locked->captain_id === null ? null : Captain::withTrashed()->with('user')->find($locked->captain_id);
             $closed = $this->closeOpenOffers($locked, CaptainOfferStatus::Withdrawn);
-            $this->assignFields($locked, $lockedCaptain, CaptainAssignedVia::Direct, acknowledged: false);
+            $this->assignFields($locked, $lockedCaptain, CaptainAssignedVia::Direct, acknowledged: false, payCents: $this->eligibility->payFor($lockedCaptain, $locked));
             $this->history($locked, $previous
                 ? "Captain changed from {$previous->name} to {$lockedCaptain->name}."
                 : "Captain {$lockedCaptain->name} assigned by the team.", $admin);
@@ -264,6 +271,7 @@ class CaptainOfferService
         $this->tell($closed, fn (CaptainTripOffer $offer) => new TripOfferClosed($offer));
         $previous?->user?->notify(new TripUnassigned($locked));
         $captain->user?->notify(new TripAssigned($locked));
+        $this->tellGuest($locked);
     }
 
     /** The team sends the assignment email again (a trip given directly and not acknowledged yet). */
@@ -320,6 +328,35 @@ class CaptainOfferService
             return $locked;
         });
         $this->notifyTeam(new CaptainTeamAlert(CaptainTeamAlert::RELEASED, $locked, $captain, $reason));
+        $captain->user?->notify(new TripUnassigned($locked, released: true)); // 8.3: the captain's confirmation
+    }
+
+    /**
+     * 8.3: a trip was cancelled (after CancelBooking's commit). Open offers on it are withdrawn (their captains told),
+     * and the captain down for it is told, with an .ics that takes it off their calendar. The captain stays on the
+     * booking as a record; CaptainTrips hides cancelled trips from them.
+     */
+    public function bookingCancelled(Booking $booking): void
+    {
+        [$locked, $closed] = DB::transaction(function () use ($booking) {
+            $locked = $this->lockBooking($booking);
+            if ($locked->status !== BookingStatus::Cancelled) {
+                return [$locked, collect()];
+            }
+            $closed = $this->closeOpenOffers($locked, CaptainOfferStatus::Withdrawn);
+            if ($closed->isNotEmpty()) {
+                $this->history($locked, 'Open captain offers withdrawn: the trip was cancelled.', null);
+            }
+
+            return [$locked, $closed];
+        });
+        if ($locked->status !== BookingStatus::Cancelled) {
+            return;
+        }
+        $this->tell($closed, fn (CaptainTripOffer $offer) => new TripOfferClosed($offer));
+        if ($locked->captain_id !== null && $locked->ends_at->isFuture()) {
+            Captain::withTrashed()->with('user')->find($locked->captain_id)?->user?->notify(new TripCancelledForCaptain($locked));
+        }
     }
 
     /** The team takes a trip off its captain (a sensitive action: reason + password in the request). */
@@ -401,10 +438,13 @@ class CaptainOfferService
         };
     }
 
-    private function assignFields(Booking $booking, Captain $captain, CaptainAssignedVia $via, bool $acknowledged): void
+    /** @param  int  $payCents  the captain's pay for the trip, fixed now (8.4: their ledger earning when it runs) */
+    private function assignFields(Booking $booking, Captain $captain, CaptainAssignedVia $via, bool $acknowledged, int $payCents): void
     {
         $now = CarbonImmutable::now();
         $booking->forceFill([
+            'captain_pay_cents' => max(0, $payCents),
+            'captain_reminded_at' => null,
             'captain_id' => $captain->getKey(),
             'captain_assigned_at' => $now,
             'captain_assigned_via' => $via,
@@ -424,6 +464,8 @@ class CaptainOfferService
             'captain_notified_at' => null,
             'captain_acknowledged_at' => null,
             'captain_ack_reminded_at' => null,
+            'captain_pay_cents' => null,
+            'captain_reminded_at' => null,
         ])->save();
         $booking->unsetRelation('captain');
     }
@@ -463,6 +505,14 @@ class CaptainOfferService
     {
         foreach ($offers as $offer) {
             $offer->captain?->user?->notify($notification($offer));
+        }
+    }
+
+    /** 8.3: the guest learns who their captain is (the booking's contact email; reassigning tells them again). */
+    private function tellGuest(Booking $booking): void
+    {
+        if (filled($booking->contact_email) && $booking->starts_at->isFuture()) {
+            Notification::route('mail', [$booking->contact_email => trim($booking->contact_first_name.' '.$booking->contact_last_name)])->notify(new YourCaptain($booking));
         }
     }
 

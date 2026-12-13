@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\ComplaintStatus;
+use App\Enums\LedgerAccount;
 use App\Enums\PayoutStatus;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
@@ -187,7 +188,7 @@ class PayoutController extends Controller
     {
         $like = '%'.addcslashes($q, '%_\\').'%';
 
-        return Payout::query()
+        return Payout::query()->where('payee_type', LedgerAccount::Owner) // captains' payments: Admin → Captains → Pay (8.4)
             ->when($tab === 'requests', fn ($query) => $query->whereIn('status', PayoutStatus::open())->orderBy('requested_at')->orderBy('id'))
             ->when($tab === 'history', fn ($query) => $query->whereNotIn('status', PayoutStatus::open())->orderByDesc('updated_at')->orderByDesc('id'))
             ->when($q !== '', fn ($query) => $query->where(fn ($where) => $where->where('reference', 'like', $like)

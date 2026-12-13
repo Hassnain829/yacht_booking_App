@@ -39,5 +39,10 @@ Schedule::command('captains:expire-offers')->everyMinute()->withoutOverlapping()
 Schedule::command('captains:remind-unacknowledged')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('captains:check-licenses')->dailyAt('07:15')->timezone('America/Chicago')->withoutOverlapping();
 
+// 8.3: the guest's and the captain's reminders about 24 hours before a trip, and the team's morning list of trips in the
+// next 7 days still without a captain (8 AM Chicago).
+Schedule::command('bookings:remind')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('captains:unstaffed-digest')->dailyAt('08:00')->timezone('America/Chicago')->withoutOverlapping();
+
 // Delete rows past their retention, e.g. login_events older than a year (LoginEvent::prunable).
 Schedule::command('model:prune')->daily();

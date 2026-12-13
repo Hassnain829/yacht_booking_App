@@ -12,6 +12,7 @@ use App\Models\Booking;
 use App\Models\BookingComplaint;
 use App\Models\Refund;
 use App\Models\User;
+use App\Notifications\CaptainPayChanged;
 use App\Notifications\ComplaintOpened;
 use App\Notifications\ComplaintReceived;
 use App\Notifications\ComplaintResolved;
@@ -126,10 +127,10 @@ final class ComplaintService
      *
      * @throws ValidationException on the "sensitive" bag: `action` (decided already), `deduction`, `amount`
      */
-    public function resolve(BookingComplaint $complaint, User $admin, string $outcome, int $deductionCents, int $refundCents, string $note, string $reason): BookingComplaint
+    public function resolve(BookingComplaint $complaint, User $admin, string $outcome, int $deductionCents, int $refundCents, string $note, string $reason, int $captainDeductionCents = 0): BookingComplaint
     {
         $refund = null;
-        $complaint = DB::transaction(function () use ($complaint, $admin, $outcome, $deductionCents, $refundCents, $note, $reason, &$refund) {
+        $complaint = DB::transaction(function () use ($complaint, $admin, $outcome, $deductionCents, $refundCents, $note, $reason, $captainDeductionCents, &$refund) {
             $booking = Booking::query()->whereKey($complaint->booking_id)->lockForUpdate()->firstOrFail();
             $complaint = BookingComplaint::query()->whereKey($complaint->getKey())->lockForUpdate()->firstOrFail();
             if (! $complaint->isOpen()) {
@@ -148,6 +149,20 @@ final class ComplaintService
                 }
                 $deduction = $deductionCents;
             }
+            // D29: a report about our captain can take a deduction from their pay for this trip (any outcome but reject).
+            $captainDeduction = 0;
+            if ($captainDeductionCents > 0) {
+                $max = $resolution === null ? 0 : $this->ledger->captainDeductibleCents($booking);
+                if ($resolution === null || $max <= 0) {
+                    throw ValidationException::withMessages(['captain_deduction' => $resolution === null
+                        ? 'A rejected report takes nothing from the captain.'
+                        : 'This trip has no pay of our captain to deduct from.'])->errorBag('sensitive');
+                }
+                if ($captainDeductionCents > $max) {
+                    throw ValidationException::withMessages(['captain_deduction' => 'Deduct at most '.Money::format($max, 'always').' (our captain\'s pay for this trip).'])->errorBag('sensitive');
+                }
+                $captainDeduction = $captainDeductionCents;
+            }
             if ($resolution?->refunds()) {
                 $refund = $this->refunds->open($booking, $admin, $refundCents, 0, RefundReason::Complaint, $note, 'complaint-'.$complaint->ulid.'-refund');
             }
@@ -157,12 +172,17 @@ final class ComplaintService
                 'resolution' => $resolution,
                 'resolution_note' => $note,
                 'deduction_cents' => $deduction,
+                'captain_deduction_cents' => $captainDeduction,
                 'refund_id' => $refund?->getKey(),
                 'resolved_at' => CarbonImmutable::now(),
                 'resolved_by' => $admin->getKey(),
             ])->save();
             if ($deduction > 0) {
                 $this->ledger->deduct($complaint, $booking, $deduction, $admin, $note);
+            }
+            if ($captainDeduction > 0) {
+                $entry = $this->ledger->deductCaptain($complaint, $booking, $captainDeduction, $admin, $note);
+                DB::afterCommit(fn () => $entry->account?->notify(new CaptainPayChanged(CaptainPayChanged::DEDUCTED, -$captainDeduction, "Trip {$booking->reference}: {$note}")));
             }
             $this->ledger->releaseHold($complaint, $booking);
 
@@ -171,6 +191,7 @@ final class ComplaintService
                 'status' => $complaint->status->value,
                 'resolution' => $resolution?->value,
                 'deduction_cents' => $deduction,
+                'captain_deduction_cents' => $captainDeduction,
                 'refund_cents' => $refund?->amount_cents ?? 0,
             ], $reason, $admin);
 

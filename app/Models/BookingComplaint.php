@@ -99,6 +99,7 @@ class BookingComplaint extends Model
             'status' => ComplaintStatus::class,
             'resolution' => ComplaintResolution::class,
             'deduction_cents' => 'integer',
+            'captain_deduction_cents' => 'integer',
             'held_entries' => 'array',
             'owner_responded_at' => 'immutable_datetime',
             'opened_at' => 'immutable_datetime',

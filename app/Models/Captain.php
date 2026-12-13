@@ -117,9 +117,12 @@ class Captain extends Model implements Trashable
         return $this->photo_path === null ? null : Storage::disk('public')->url($this->photo_path);
     }
 
+    /** "AS" for "Capt. Amy Santiago" (a leading "Capt." / "Captain" is skipped). */
     public function initials(): string
     {
-        return collect(preg_split('/\s+/', trim($this->name)) ?: [])->filter()->take(2)->map(fn (string $part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('');
+        $name = (string) preg_replace('/^capt(ain)?\.?\s+/i', '', trim($this->name));
+
+        return collect(preg_split('/\s+/', $name) ?: [])->filter()->take(2)->map(fn (string $part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('');
     }
 
     /** "•••• 1902" — the admin screens never show the whole license number. */

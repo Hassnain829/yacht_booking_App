@@ -9,6 +9,7 @@ use App\Enums\PaymentIntentStatus;
 use App\Models\Booking;
 use App\Models\BookingStatusHistory;
 use App\Models\User;
+use App\Notifications\TripChanged;
 use App\Services\Payments\PaymentGateway;
 use App\Support\Pricing\Quote;
 use App\Support\Pricing\QuoteLine;
@@ -23,7 +24,7 @@ use Illuminate\Validation\ValidationException;
  */
 class BookingService
 {
-    public function __construct(private AuditService $audit, private PaymentGateway $gateway) {}
+    public function __construct(private AuditService $audit, private PaymentGateway $gateway, private LedgerService $ledger) {}
 
     /**
      * @param  array<string, mixed>  $attributes  set together with the status (e.g. confirmed_at)
@@ -62,6 +63,7 @@ class BookingService
                     return 0;
                 }
                 $this->transition($booking, BookingStatus::Completed, null, 'The trip ended', ['completed_at' => $now]);
+                $this->ledger->recordCaptainTrip($booking); // 8.4: our captain's pay, pending like the owner's
 
                 return 1;
             });
@@ -112,6 +114,9 @@ class BookingService
                 default => [],
             });
             $this->audit->record('booking.status_changed', $booking, ['status' => $from->value], ['status' => $to->value], $reason, $admin);
+            if (in_array($to, [BookingStatus::Completed, BookingStatus::NoShow], true)) {
+                $this->ledger->recordCaptainTrip($booking); // a no-show still pays the captain who came to the dock
+            }
 
             return $booking;
         });
@@ -137,6 +142,12 @@ class BookingService
         }
         $booking->save();
         $this->audit->record('booking.notes_updated', $booking, $before, $after, actor: $admin);
+
+        // 8.3: the captain down for an upcoming trip is told when the team's notes for them change.
+        if (array_key_exists('captain_notes', $after) && $booking->captain_id !== null
+            && $booking->status === BookingStatus::Confirmed && $booking->ends_at->isFuture()) {
+            $booking->loadMissing('captain.user')->captain?->user?->notify(new TripChanged($booking));
+        }
     }
 
     /** A booking that can't be paid any more: its open payment forms are cancelled with the provider. */

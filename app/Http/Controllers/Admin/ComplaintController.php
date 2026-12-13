@@ -33,7 +33,7 @@ class ComplaintController extends Controller
         $complaints = BookingComplaint::query()
             ->when($tab === 'open', fn ($query) => $query->where('status', ComplaintStatus::Open)->orderBy('opened_at')->orderBy('id'))
             ->when($tab === 'closed', fn ($query) => $query->where('status', '!=', ComplaintStatus::Open)->orderByDesc('resolved_at')->orderByDesc('id'))
-            ->with(['booking.boat', 'owner', 'photos', 'refund', 'resolvedBy'])
+            ->with(['booking.boat', 'booking.captain', 'owner', 'photos', 'refund', 'resolvedBy'])
             ->paginate(ListQuery::PER_PAGE)->withQueryString();
         $items = $complaints->getCollection();
 
@@ -44,6 +44,7 @@ class ComplaintController extends Controller
             'held' => $ledger->heldFor($items),
             'limits' => $items->filter->isOpen()->mapWithKeys(fn (BookingComplaint $complaint) => [$complaint->getKey() => [
                 'deduction' => $complaint->owner_id === null ? 0 : $ledger->deductibleCents($complaint->booking),
+                'captain' => $ledger->captainDeductibleCents($complaint->booking), // D29: our captain's pay for the trip
                 'refund' => $policy->refundableCents($complaint->booking),
             ]])->all(),
             'outcomes' => ResolveComplaintRequest::outcomes(),
@@ -53,7 +54,7 @@ class ComplaintController extends Controller
 
     public function resolve(ResolveComplaintRequest $request, BookingComplaint $complaint, ComplaintService $complaints): RedirectResponse
     {
-        $complaint = $complaints->resolve($complaint, $request->user(), $request->outcome(), $request->deductionCents(), $request->refundCents(), $request->note(), $request->reason());
+        $complaint = $complaints->resolve($complaint, $request->user(), $request->outcome(), $request->deductionCents(), $request->refundCents(), $request->note(), $request->reason(), $request->captainDeductionCents());
 
         return redirect()->route('admin.complaints.index', ['tab' => 'closed'])->withFragment('complaint-'.$complaint->ulid)
             ->with('status', $complaint->status === ComplaintStatus::Rejected ? 'Complaint rejected. The guest and the owner were emailed.' : 'Complaint resolved. The guest and the owner were emailed.');

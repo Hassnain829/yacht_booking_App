@@ -15,31 +15,54 @@ final class TripCalendar
     public static function ics(Booking $booking, ?CarbonImmutable $now = null): string
     {
         $booking->loadMissing(['boat.harbor', 'experience']);
-        $boat = $booking->boat;
-        $harbor = $boat?->harbor;
         $business = config('site.business');
-        $title = ($booking->experience?->name ?? 'Yacht charter').' on '.($boat?->title ?? 'your yacht');
 
+        return self::event($booking, $booking->ulid, ($booking->experience?->name ?? 'Yacht charter').' on '.($booking->boat?->title ?? 'your yacht'),
+            "Booking {$booking->reference} · {$booking->guests} ".($booking->guests === 1 ? 'guest' : 'guests')
+            .". Please arrive 20 minutes before departure. Questions: {$business['phone']}.",
+            route('bookings.confirmation', $booking), $now);
+    }
+
+    /**
+     * 8.3: the captain's copy (R6: the booking reference, never the guest's name or contact). Its own UID, so it sits
+     * beside a guest copy in one calendar; a cancelled trip sends the same UID with METHOD:CANCEL, which removes it.
+     */
+    public static function forCaptain(Booking $booking, bool $cancelled = false, ?CarbonImmutable $now = null): string
+    {
+        $booking->loadMissing(['boat.harbor']);
+        $business = config('site.business');
+
+        return self::event($booking, 'captain-'.$booking->ulid, 'Captain: '.($booking->boat?->title ?? 'charter').' · '.$booking->reference,
+            "Booking {$booking->reference} · {$booking->guests} ".($booking->guests === 1 ? 'guest' : 'guests')
+            .'. Trip details and notes from our team are in your captain dashboard. Questions: '.$business['phone'].'.',
+            route('captain.trips.index'), $now, $cancelled);
+    }
+
+    private static function event(Booking $booking, string $uid, string $title, string $description, string $url, ?CarbonImmutable $now, bool $cancelled = false): string
+    {
+        $harbor = $booking->boat?->harbor;
         $lines = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
             'PRODID:-//Chicago Yacht Booking//Bookings//EN',
             'CALSCALE:GREGORIAN',
-            'METHOD:PUBLISH',
+            'METHOD:'.($cancelled ? 'CANCEL' : 'PUBLISH'),
             'BEGIN:VEVENT',
-            'UID:'.$booking->ulid.'@'.(parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'chicagoyachtbooking.com'),
+            'UID:'.$uid.'@'.(parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'chicagoyachtbooking.com'),
             'DTSTAMP:'.self::utc($now ?? CarbonImmutable::now()),
             'DTSTART:'.self::utc($booking->starts_at),
             'DTEND:'.self::utc($booking->ends_at),
-            'SUMMARY:'.self::text($title),
+            'SUMMARY:'.self::text(($cancelled ? 'Cancelled: ' : '').$title),
             'LOCATION:'.self::text(collect([$harbor?->name, $harbor?->address])->filter()->implode(', ') ?: 'Chicago, IL'),
-            'DESCRIPTION:'.self::text("Booking {$booking->reference} · {$booking->guests} ".($booking->guests === 1 ? 'guest' : 'guests')
-                .". Please arrive 20 minutes before departure. Questions: {$business['phone']}."),
-            'URL:'.self::text(route('bookings.confirmation', $booking)),
-            'STATUS:CONFIRMED',
+            'DESCRIPTION:'.self::text($description),
+            'URL:'.self::text($url),
+            'STATUS:'.($cancelled ? 'CANCELLED' : 'CONFIRMED'),
             'END:VEVENT',
             'END:VCALENDAR',
         ];
+        if ($cancelled) {
+            array_splice($lines, 6, 0, ['SEQUENCE:1']);
+        }
 
         return implode("\r\n", array_map(self::fold(...), $lines))."\r\n";
     }

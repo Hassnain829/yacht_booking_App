@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\BookingController as AdminBookingController;
 use App\Http\Controllers\Admin\BookingRefundController as AdminBookingRefundController;
 use App\Http\Controllers\Admin\CancellationPolicyController as AdminPolicyController;
 use App\Http\Controllers\Admin\CaptainController as AdminCaptainController;
+use App\Http\Controllers\Admin\CaptainPayController as AdminCaptainPayController;
 use App\Http\Controllers\Admin\ComplaintController as AdminComplaintController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\ExperienceController as AdminExperienceController;
@@ -32,6 +33,7 @@ use App\Http\Controllers\BookingConfirmationController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\Captain\AvailabilityController as CaptainAvailabilityController;
 use App\Http\Controllers\Captain\DashboardController as CaptainDashboardController;
+use App\Http\Controllers\Captain\EarningsController as CaptainEarningsController;
 use App\Http\Controllers\Captain\NotificationController as CaptainNotificationController;
 use App\Http\Controllers\Captain\OfferController as CaptainOfferController;
 use App\Http\Controllers\Captain\ProfileController as CaptainProfileController;
@@ -208,6 +210,7 @@ Route::prefix('captain')->name('captain.')->middleware(['auth', 'active', 'verif
         Route::get('/availability', [CaptainAvailabilityController::class, 'index'])->name('availability');
         Route::post('/availability', [CaptainAvailabilityController::class, 'store'])->middleware('throttle:captain')->name('availability.store');
         Route::delete('/availability/{day}', [CaptainAvailabilityController::class, 'destroy'])->where('day', $ulid)->middleware('throttle:captain')->name('availability.destroy');
+        Route::get('/earnings', CaptainEarningsController::class)->name('earnings');
         Route::get('/profile', [CaptainProfileController::class, 'show'])->name('profile');
         Route::put('/profile', [CaptainProfileController::class, 'update'])->middleware('throttle:uploads')->name('profile.update');
         Route::post('/profile/license', [CaptainProfileController::class, 'license'])->middleware('throttle:uploads')->name('profile.license');
@@ -350,6 +353,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
         Route::post('/license', 'reviewLicense')->middleware('throttle:admin-sensitive')->name('license');
         Route::post('/days-off', 'storeDaysOff')->middleware('throttle:admin')->name('days-off.store');
         Route::delete('/days-off/{day}', 'destroyDaysOff')->middleware('throttle:admin')->name('days-off.destroy');
+    });
+    // 8.4 (D31): a captain's pay — what we owe them, their statement, payments the team recorded, adjustments.
+    Route::controller(AdminCaptainPayController::class)->prefix('captains/{captain}/pay')->name('captains.')->where(['captain' => $ulid])->group(function () {
+        Route::get('/', 'show')->withTrashed()->name('pay');
+        Route::post('/', 'pay')->withTrashed()->middleware(['throttle:admin-sensitive', 'idempotent'])->name('pay.store');
+        Route::post('/adjust', 'adjust')->withTrashed()->middleware(['throttle:admin-sensitive', 'idempotent'])->name('pay.adjust');
     });
     Route::controller(AdminCaptainController::class)->prefix('captains/{captain}/documents')->name('captains.documents.')->where(['captain' => $ulid])->group(function () {
         Route::post('/', 'storeDocument')->middleware('throttle:uploads')->name('store');

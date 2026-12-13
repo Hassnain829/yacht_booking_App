@@ -45,7 +45,7 @@ class BookingController extends Controller
         $status = $list->pick('status', array_map(fn (BookingStatus $s) => $s->value, BookingStatus::cases()));
         $when = $list->pick('when', ['upcoming', 'past']);
         $kind = $list->pick('kind', [BoatOwnership::House->value, BoatOwnership::Owner->value]);
-        $captain = $list->pick('captain', ['none', 'assigned']);
+        $captain = $list->pick('captain', ['none', 'expired', 'unacknowledged', 'assigned']);
         $refund = $list->pick('refund', ['requested']);
         [$sort, $column, $dir] = $list->sort(self::SORTS, 'date', 'desc');
         $like = '%'.addcslashes($q, '%_\\').'%';
@@ -65,6 +65,8 @@ class BookingController extends Controller
             ->when($when === 'past', fn ($query) => $query->where('ends_at', '<=', now()))
             ->when($kind, fn ($query) => $query->whereHas('boat', fn ($boat) => $boat->where('ownership', $kind)))
             ->when($captain === 'none', fn ($query) => $query->whereNull('captain_id')->where('captain_source', CaptainSource::Platform))
+            ->when($captain === 'expired', fn ($query) => $query->captainOffersExpired())
+            ->when($captain === 'unacknowledged', fn ($query) => $query->captainNotAcknowledged())
             ->when($captain === 'assigned', fn ($query) => $query->whereNotNull('captain_id'))
             ->orderBy($column, $dir)
             ->orderBy('id', $dir)

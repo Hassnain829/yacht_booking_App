@@ -53,6 +53,8 @@
         <select id="filter-captain" name="captain" class="{{ $select }}">
             <option value="">Any captain status</option>
             <option value="none" @selected($filters['captain'] === 'none')>No captain yet</option>
+            <option value="expired" @selected($filters['captain'] === 'expired')>Offers expired, no captain</option>
+            <option value="unacknowledged" @selected($filters['captain'] === 'unacknowledged')>Not acknowledged</option>
             <option value="assigned" @selected($filters['captain'] === 'assigned')>Captain assigned</option>
         </select>
         <x-button type="submit" variant="dark">Filter</x-button>

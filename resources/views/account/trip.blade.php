@@ -98,9 +98,15 @@
                 @if ($status !== App\Enums\BookingStatus::Cancelled)
                     <section class="rounded-3xl bg-white p-6 shadow-xs ring-1 ring-navy-100 md:p-7" aria-labelledby="captain-title">
                         <h2 id="captain-title" class="text-lg font-extrabold text-navy-950">Your captain</h2>
-                        @if ($trip->captain)
+                        @if ($trip->captain_source === App\Enums\CaptainSource::Owner)
+                            <p class="mt-3 flex items-start gap-2 text-sm leading-relaxed text-navy-600"><i data-lucide="ship-wheel" class="h-5 w-5 shrink-0 text-brass-500"></i>The boat's owner, a licensed captain, drives this trip.</p>
+                        @elseif ($trip->captain)
                             <div class="mt-4 flex items-center gap-4">
-                                <span class="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-navy-950 font-display text-xl text-brass-300">{{ $trip->captain->initials() }}</span>
+                                @if ($trip->captain->photoUrl())
+                                    <img src="{{ $trip->captain->photoUrl() }}" alt="" class="h-14 w-14 shrink-0 rounded-full object-cover">
+                                @else
+                                    <span class="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-navy-950 font-display text-xl text-brass-300">{{ $trip->captain->initials() }}</span>
+                                @endif
                                 <div>
                                     <p class="font-bold text-navy-950">{{ $trip->captain->name }}</p>
                                     @if ($trip->captain->years_experience)
@@ -108,8 +114,11 @@
                                     @endif
                                 </div>
                             </div>
+                            @if (filled($trip->captain->bio))
+                                <p class="mt-4 text-sm leading-relaxed text-navy-600">{{ Str::limit(trim($trip->captain->bio), 300) }}</p>
+                            @endif
                             @if ($upcoming)
-                                <p class="mt-4 flex items-start gap-2 rounded-2xl bg-navy-50/70 p-4 text-xs leading-relaxed text-navy-600"><i data-lucide="message-circle" class="h-4 w-4 shrink-0 text-brass-500"></i>Your captain texts you 24 hours before departure with the exact dock and a weather update.</p>
+                                <p class="mt-4 flex items-start gap-2 rounded-2xl bg-navy-50/70 p-4 text-xs leading-relaxed text-navy-600"><i data-lucide="message-circle" class="h-4 w-4 shrink-0 text-brass-500"></i>We email you a reminder 24 hours before departure. Give your captain the booking reference {{ $trip->reference }} at the dock.</p>
                             @endif
                         @else
                             <p class="mt-3 flex items-start gap-2 text-sm leading-relaxed text-navy-600"><i data-lucide="ship-wheel" class="h-5 w-5 shrink-0 text-brass-500"></i>We're assigning a licensed USCG captain to your trip. You'll get an email with their name as soon as it's confirmed.</p>

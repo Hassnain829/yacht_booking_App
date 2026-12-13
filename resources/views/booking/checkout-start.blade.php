@@ -58,7 +58,7 @@
                         <p class="mt-4 flex items-center justify-center gap-2 text-xs text-navy-500"><i data-lucide="timer" class="h-4 w-4 text-brass-500"></i>We'll hold this time for you while you pay.</p>
                     </div>
                 @else
-                    <x-auth-inline phone-hint="Your captain texts you before the trip." />
+                    <x-auth-inline phone-hint="Our team texts you if something about your trip changes." />
                 @endauth
             </div>
 

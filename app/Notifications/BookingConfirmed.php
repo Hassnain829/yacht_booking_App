@@ -43,7 +43,7 @@ class BookingConfirmed extends Notification implements ShouldQueue
             ->line("**Guests:** {$booking->guests} · **Booking reference:** {$booking->reference}")
             ->line('**Paid in full:** '.Money::format($booking->amount_paid_cents))
             ->action('View your booking', route('bookings.confirmation', $booking))
-            ->line('Please arrive 20 minutes before departure. Your captain will text you the day before your trip.')
+            ->line('Please arrive 20 minutes before departure. We\'ll email you a reminder with your captain\'s name the day before.')
             ->line('The trip is attached as a calendar file.');
 
         return $mail->attachData(TripCalendar::ics($booking), TripCalendar::filename($booking), ['mime' => 'text/calendar']);

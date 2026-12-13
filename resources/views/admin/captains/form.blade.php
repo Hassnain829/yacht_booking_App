@@ -131,7 +131,10 @@
 
                 <x-admin.card title="Pay and status">
                     <div class="space-y-5">
-                        <x-form.input name="pay_rate" label="Pay rate (USD per hour)" :value="\App\Support\Money::input($captain->pay_rate_cents)" required inputmode="decimal" maxlength="8" hint="Internal; never shown to guests." />
+                        <x-form.input name="pay_rate" label="Pay rate (USD per hour)" :value="\App\Support\Money::input($captain->pay_rate_cents)" required inputmode="decimal" maxlength="8" hint="Internal; never shown to guests. A new rate counts for trips given from now on." />
+                        @if ($editing)
+                            <a href="{{ route('admin.captains.pay', $captain) }}" class="inline-flex items-center gap-1.5 text-sm font-bold text-brass-600 hover:text-brass-700"><i data-lucide="wallet" class="h-4 w-4"></i>Earnings and payments</a>
+                        @endif
                         <x-form.checkbox name="is_active" hidden-zero :checked="$captain->is_active">Active<span class="block text-xs text-navy-500">Inactive captains can't be assigned.</span></x-form.checkbox>
                         <x-form.checkbox name="is_public" hidden-zero :checked="$captain->is_public">Show on the site (About page)</x-form.checkbox>
                         <x-form.input name="sort" label="Order" type="number" :value="$captain->sort" required min="0" max="9999" />

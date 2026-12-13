@@ -5,9 +5,11 @@ namespace App\Services;
 use App\Enums\LedgerAccount;
 use App\Enums\PayoutMethod;
 use App\Enums\PayoutStatus;
+use App\Models\Captain;
 use App\Models\OwnerProfile;
 use App\Models\Payout;
 use App\Models\User;
+use App\Notifications\CaptainPayChanged;
 use App\Notifications\NewWithdrawal;
 use App\Notifications\OwnerPayoutsChanged;
 use App\Notifications\SecurityContext;
@@ -38,6 +40,9 @@ use Throwable;
  *    it → "failed", kept reserved for the admin: retry (the next key), hold or reject.
  *  - hold / reject (a note the owner reads); reject gives the amount back to the available balance.
  *  - pause / resume an owner's payouts; adjust an owner's balance (+ / −, available at once).
+ *  - captains (8.4, D31): the team pays a captain by bank transfer and records it here (a payout that is paid at once,
+ *    under the captain's row lock, never more than they are owed); adjust a captain's balance. Captains don't ask
+ *    for withdrawals and we never store their bank details.
  *
  * Every step is audit-logged and the owner is emailed.
  */
@@ -320,6 +325,88 @@ final class WithdrawalService
             }
             $this->audit->record('ledger.adjusted', $owner, [], ['entry' => $entry->ulid, 'amount_cents' => $cents, 'description' => $description], $reason, $admin);
             DB::afterCommit(fn () => $owner->notify(new OwnerPayoutsChanged(OwnerPayoutsChanged::ADJUSTED, $description, $cents)));
+        });
+    }
+
+    /**
+     * D31: the team sent a captain money by bank transfer and records it — at most what the captain is owed now
+     * (available). The same form sent twice records one payment.
+     *
+     * @throws ValidationException on the "sensitive" bag (`amount` / `action`)
+     */
+    public function payCaptain(Captain $captain, int $amountCents, string $bankReference, User $admin, string $reason, string $formKey): Payout
+    {
+        $key = 'captain-payment-'.$formKey;
+        $existing = Payout::query()->where('idempotency_key', $key)->first();
+        if ($existing !== null) {
+            if ($existing->payee_type !== LedgerAccount::Captain || (int) $existing->payee_id !== (int) $captain->user_id || $existing->amount_cents !== $amountCents) {
+                throw $this->refused('This form was already sent. Please refresh the page and try again.');
+            }
+
+            return $existing; // the same form sent twice
+        }
+
+        return DB::transaction(function () use ($captain, $amountCents, $bankReference, $admin, $reason, $key): Payout {
+            $locked = Captain::withTrashed()->whereKey($captain->getKey())->lockForUpdate()->firstOrFail();
+            $user = $locked->user_id === null ? null : User::withTrashed()->find($locked->user_id);
+            if ($user === null) {
+                throw $this->refused('This captain has no login, so there is no balance to pay from.');
+            }
+            $available = $this->ledger->balances($user, LedgerAccount::Captain)['available'];
+            if ($amountCents < 1 || $amountCents > $available) {
+                throw ValidationException::withMessages(['amount' => $available > 0
+                    ? 'Record between $0.01 and '.Money::format($available, 'always').' (what this captain is owed now).'
+                    : 'Nothing is owed to this captain right now.'])->errorBag('sensitive');
+            }
+
+            $now = CarbonImmutable::now();
+            $payout = (new Payout)->forceFill([
+                'reference' => Payout::newReference(),
+                'payee_type' => LedgerAccount::Captain,
+                'payee_id' => $user->getKey(),
+                'amount_cents' => $amountCents,
+                'method' => PayoutMethod::Manual,
+                'status' => PayoutStatus::Paid,
+                'manual_reference' => $bankReference,
+                'provider' => 'manual',
+                'idempotency_key' => $key,
+                'requested_at' => $now,
+                'reviewed_at' => $now,
+                'reviewed_by' => $admin->getKey(),
+                'paid_at' => $now,
+            ]);
+            $payout->save();
+            $this->ledger->recordCaptainPayment($payout, $user, $admin);
+            $this->audit->record('captain.paid', $locked, [], ['payout' => $payout->reference, 'amount_cents' => $amountCents, 'manual_reference' => $bankReference], $reason, $admin);
+            DB::afterCommit(fn () => $user->notify(new CaptainPayChanged(CaptainPayChanged::PAID, $amountCents, "Payment {$payout->reference} · bank transfer {$bankReference}")));
+
+            return $payout;
+        });
+    }
+
+    /**
+     * 8.4: the team's correction to a captain's balance (+ or −, available at once), like an owner's.
+     *
+     * @throws ValidationException on the "sensitive" bag (`action`)
+     */
+    public function adjustCaptain(Captain $captain, int $cents, string $description, User $admin, string $reason, string $formKey): void
+    {
+        DB::transaction(function () use ($captain, $cents, $description, $admin, $reason, $formKey): void {
+            $locked = Captain::withTrashed()->whereKey($captain->getKey())->lockForUpdate()->firstOrFail();
+            $user = $locked->user_id === null ? null : User::withTrashed()->find($locked->user_id);
+            if ($user === null) {
+                throw $this->refused('This captain has no login, so there is no balance to adjust.');
+            }
+            $entry = $this->ledger->adjust($user, $cents, $description, $admin, 'captain-'.$formKey, LedgerAccount::Captain);
+            if (! $entry->wasRecentlyCreated) {
+                if ((int) $entry->account_id !== (int) $user->getKey() || $entry->amount_cents !== $cents) {
+                    throw $this->refused('This form was already sent. Please refresh the page and try again.');
+                }
+
+                return; // the same form sent twice
+            }
+            $this->audit->record('captain.ledger_adjusted', $locked, [], ['entry' => $entry->ulid, 'amount_cents' => $cents, 'description' => $description], $reason, $admin);
+            DB::afterCommit(fn () => $user->notify(new CaptainPayChanged(CaptainPayChanged::ADJUSTED, $cents, $description)));
         });
     }
 

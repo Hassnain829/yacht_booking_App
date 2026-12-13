@@ -53,7 +53,7 @@
                         <x-form.input name="first_name" label="First name" :value="$user->first_name" :error="$detailsErrors->first('first_name')" required maxlength="60" autocomplete="given-name" />
                         <x-form.input name="last_name" label="Last name" :value="$user->last_name" :error="$detailsErrors->first('last_name')" required maxlength="60" autocomplete="family-name" />
                         <x-form.input name="email" type="email" label="Email" :value="$user->email" :error="$detailsErrors->first('email')" required maxlength="254" autocomplete="email" data-current-email="{{ $user->email }}" hint="If you change it, we'll send a link to confirm the new address." />
-                        <x-form.input name="phone" type="tel" label="Mobile phone" :value="$user->phone" :error="$detailsErrors->first('phone')" maxlength="30" autocomplete="tel" hint="Your captain texts this number before your trip." />
+                        <x-form.input name="phone" type="tel" label="Mobile phone" :value="$user->phone" :error="$detailsErrors->first('phone')" maxlength="30" autocomplete="tel" hint="Our team calls or texts this number if something about your trip changes." />
                         <div @class(['sm:col-span-2', 'hidden' => ! $changingEmail]) data-email-password>
                             <x-form.password name="current_password" id="f-email-password" label="Current password" :required="$changingEmail" :disabled="! $changingEmail" :error="$detailsErrors->first('current_password')" autocomplete="current-password" maxlength="128" hint="Needed to change your email address." class="sm:max-w-sm" />
                         </div>

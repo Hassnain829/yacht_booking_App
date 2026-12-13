@@ -9,7 +9,7 @@
         <x-form.input name="first_name" label="First name" required autofocus autocomplete="given-name" maxlength="60" />
         <x-form.input name="last_name" label="Last name" required autocomplete="family-name" maxlength="60" />
         <x-form.input name="email" type="email" label="Email" required autocomplete="email" maxlength="254" placeholder="you@email.com" class="sm:col-span-2" />
-        <x-form.input name="phone" type="tel" label="Mobile phone" autocomplete="tel" maxlength="30" placeholder="(312) 555-0100" hint="Optional — your captain texts you before a trip." class="sm:col-span-2" />
+        <x-form.input name="phone" type="tel" label="Mobile phone" autocomplete="tel" maxlength="30" placeholder="(312) 555-0100" hint="Optional — our team texts you if something about your trip changes." class="sm:col-span-2" />
         <x-form.password name="password" id="f-register-password" label="Password" autocomplete="new-password" minlength="12" maxlength="128" hint="At least 12 characters, with upper- and lower-case letters and a number." class="sm:col-span-2" />
         <x-form.password name="password_confirmation" label="Confirm password" autocomplete="new-password" minlength="12" maxlength="128" data-match="f-register-password" class="sm:col-span-2" />
         <x-form.checkbox name="terms" required class="sm:col-span-2">I agree to the <a href="{{ route('legal.terms') }}" target="_blank" class="font-bold text-navy-950 underline">Terms of Service</a> and the <a href="{{ route('legal.privacy') }}" target="_blank" class="font-bold text-navy-950 underline">Privacy Policy</a>.</x-form.checkbox>
