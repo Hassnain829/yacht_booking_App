@@ -20,16 +20,18 @@ class AuthServiceProvider extends ServiceProvider
         // Areas
         'access-admin' => ['admin'],
         'access-owner-area' => ['owner'],
+        'access-captain-area' => ['captain'], // trips need an approved captain profile too (CaptainArea middleware)
         // Customers and owners
         'list-boats' => ['customer', 'owner'],
         'request-withdrawal' => ['owner'],
+        'apply-as-captain' => ['customer'], // one role per account (PLAN §4.1): owners and admins can't
         // Admin
         'manage-bookings' => ['admin'],
         'assign-captains' => ['admin'],
         'review-listings' => ['admin'],
         'manage-catalog' => ['admin'],   // experiences, add-ons, cancellation policies
         'manage-fleet' => ['admin'],     // boats, harbors, amenities
-        'manage-captains' => ['admin'],  // captain profiles (accounts and offers: Phase 8)
+        'manage-captains' => ['admin'],  // captain profiles, applications, invites, license reviews (8.1)
         'approve-payouts' => ['admin'],
         'issue-refunds' => ['admin'],
         'resolve-complaints' => ['admin'],

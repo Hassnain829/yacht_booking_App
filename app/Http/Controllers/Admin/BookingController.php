@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\BoatOwnership;
 use App\Enums\BookingStatus;
+use App\Enums\CaptainSource;
 use App\Enums\RefundReason;
 use App\Enums\RefundStatus;
 use App\Http\Controllers\Controller;
@@ -13,7 +14,9 @@ use App\Models\Booking;
 use App\Models\Refund;
 use App\Services\BookingService;
 use App\Services\CancellationPolicyService;
+use App\Services\CaptainEligibility;
 use App\Services\ReceiptService;
+use App\Services\SettingsService;
 use App\Support\Admin\ListQuery;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -61,7 +64,7 @@ class BookingController extends Controller
             ->when($when === 'upcoming', fn ($query) => $query->where('ends_at', '>', now()))
             ->when($when === 'past', fn ($query) => $query->where('ends_at', '<=', now()))
             ->when($kind, fn ($query) => $query->whereHas('boat', fn ($boat) => $boat->where('ownership', $kind)))
-            ->when($captain === 'none', fn ($query) => $query->whereNull('captain_id'))
+            ->when($captain === 'none', fn ($query) => $query->whereNull('captain_id')->where('captain_source', CaptainSource::Platform))
             ->when($captain === 'assigned', fn ($query) => $query->whereNotNull('captain_id'))
             ->orderBy($column, $dir)
             ->orderBy('id', $dir)
@@ -110,10 +113,13 @@ class BookingController extends Controller
         ]);
     }
 
-    public function show(Booking $booking, BookingService $bookings, CancellationPolicyService $policy): View
+    public function show(Booking $booking, BookingService $bookings, CancellationPolicyService $policy, CaptainEligibility $eligibility, SettingsService $settings): View
     {
         Gate::authorize('manage-bookings');
-        $booking->load(['boat.harbor', 'experience', 'items', 'captain', 'customer', 'payments', 'promoCode', 'statusHistory.actor', 'refunds.decider', 'disputes']);
+        $booking->load(['boat.harbor', 'experience', 'items', 'captain.user', 'customer', 'payments', 'promoCode', 'statusHistory.actor', 'refunds.decider', 'disputes', 'captainOffers.captain']);
+        // 8.2: who could drive it (every captain, ineligible ones with the reason) while the trip is ahead and ours to staff.
+        $staffable = request()->user()->can('assign-captains') && $booking->status === BookingStatus::Confirmed
+            && $booking->starts_at->isFuture() && $booking->captain_source === CaptainSource::Platform;
         $canRefund = request()->user()->can('issue-refunds');
         $cancellable = $canRefund && $booking->status === BookingStatus::Confirmed && $booking->ends_at->isFuture();
 
@@ -131,6 +137,9 @@ class BookingController extends Controller
             'cancellable' => $cancellable,
             'cancelCauses' => RefundReason::cancelCauses(),
             'refundCauses' => RefundReason::refundCauses(),
+            'staffable' => $staffable,
+            'candidates' => $staffable ? $eligibility->forBooking($booking) : collect(),
+            'offerHours' => (int) $settings->get('captain_offer_hours', 24),
         ]);
     }
 

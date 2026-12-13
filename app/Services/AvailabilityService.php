@@ -6,6 +6,8 @@ use App\Exceptions\AvailabilityException;
 use App\Models\Boat;
 use App\Models\BoatBlock;
 use App\Models\Booking;
+use App\Models\Captain;
+use App\Models\CaptainUnavailability;
 use App\Models\Experience;
 use App\Support\StartTimes;
 use Carbon\CarbonImmutable;
@@ -32,7 +34,7 @@ use Carbon\CarbonImmutable;
  */
 class AvailabilityService
 {
-    public function __construct(private QuoteService $quotes) {}
+    public function __construct(private QuoteService $quotes, private SettingsService $settings) {}
 
     /**
      * The start times offered on a date, each free or taken (`reason`: notice, booked, blocked, one_a_day).
@@ -148,6 +150,37 @@ class AvailabilityService
             ->map(fn (BoatBlock $block) => ['kind' => 'block', 'starts_at' => $block->starts_at, 'ends_at' => $block->ends_at, 'trip_starts_at' => null]);
 
         return $trips->concat($blocks)->sortBy(fn (array $interval) => $interval['starts_at']->getTimestamp())->values()->all();
+    }
+
+    /**
+     * A captain's busy time that touches [from, to) (§7.2, §7.8): the trips they are down for, widened by
+     * Settings → captain turnaround on both sides, and their days off. Trip offers, direct assignment, the captain's
+     * own days off and trip extensions (8.5) all read this, so they can never disagree.
+     *
+     * @return list<array{kind: 'trip'|'off', starts_at: CarbonImmutable, ends_at: CarbonImmutable, booking_id: ?int}>
+     */
+    public function captainBusyIntervals(Captain $captain, CarbonImmutable $from, CarbonImmutable $to, ?Booking $ignore = null): array
+    {
+        $turnaround = max(0, (int) $this->settings->get('captain_turnaround_minutes', 30));
+
+        $trips = Booking::query()->where('captain_id', $captain->getKey())->takingTime()
+            ->where('starts_at', '<', $to->addMinutes($turnaround))
+            ->where('ends_at', '>', $from->subMinutes($turnaround))
+            ->when($ignore, fn ($query) => $query->whereKeyNot($ignore->getKey()))
+            ->get(['id', 'starts_at', 'ends_at'])
+            ->map(fn (Booking $trip) => [
+                'kind' => 'trip',
+                'starts_at' => $trip->starts_at->subMinutes($turnaround),
+                'ends_at' => $trip->ends_at->addMinutes($turnaround),
+                'booking_id' => (int) $trip->getKey(),
+            ]);
+
+        $off = CaptainUnavailability::query()->where('captain_id', $captain->getKey())
+            ->where('starts_at', '<', $to)->where('ends_at', '>', $from)
+            ->get(['starts_at', 'ends_at'])
+            ->map(fn (CaptainUnavailability $day) => ['kind' => 'off', 'starts_at' => $day->starts_at, 'ends_at' => $day->ends_at, 'booking_id' => null]);
+
+        return $trips->concat($off)->sortBy(fn (array $interval) => $interval['starts_at']->getTimestamp())->values()->all();
     }
 
     /**

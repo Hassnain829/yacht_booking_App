@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AdminIdleTimeout;
 use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Middleware\EnsureApprovedCaptain;
 use App\Http\Middleware\EnsureIdempotency;
 use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\ForceHttps;
@@ -43,6 +44,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin.idle' => AdminIdleTimeout::class,
             '2fa' => EnsureTwoFactorEnabled::class,
             'idempotent' => EnsureIdempotency::class,
+            'captain.approved' => EnsureApprovedCaptain::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

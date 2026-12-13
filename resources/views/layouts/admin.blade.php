@@ -14,7 +14,7 @@
         ],
         'Operations' => [
             ['bookings', 'calendar-check', 'Bookings', route('admin.bookings.index'), $refundsToApprove ?: null],
-            ['captains', 'ship-wheel', 'Captains', route('admin.captains.index'), null],
+            ['captains', 'ship-wheel', 'Captains', route('admin.captains.index'), ($counts['Captain applications'] + $counts['License changes to review']) ?: null],
             ['complaints', 'message-square-warning', 'Complaints', route('admin.complaints.index'), $counts['Open complaints'] ?: null],
             ['inbox', 'inbox', 'Inbox', route('admin.inbox.index'), $counts['New messages'] ?: null],
         ],

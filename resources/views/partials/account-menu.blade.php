@@ -13,7 +13,9 @@
         $account->role === 'owner' ? ['layout-dashboard', 'Owner dashboard', route('owner.dashboard')] : null,
         $account->role === 'owner' ? ['sailboat', 'My boats', route('owner.boats.index')] : null,
         $account->role === 'owner' ? ['wallet', 'Earnings & payouts', route('owner.earnings')] : null,
+        $account->role === 'captain' ? ['ship-wheel', 'Captain dashboard', route('captain.dashboard')] : null,
         $account->role === 'customer' ? ['sailboat', 'List your boat', route('list-your-boat')] : null,
+        $account->role === 'customer' ? ['ship-wheel', 'Become a captain', route('captains.apply')] : null,
     ]) : [
         ['calendar-check', 'My trips', route('account.trips.index')],
         ['sailboat', 'List your boat', route('list-your-boat')],

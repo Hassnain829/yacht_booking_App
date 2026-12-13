@@ -70,6 +70,12 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(OwnerProfile::class);
     }
 
+    /** The captain profile of a captain account (8.1). @return HasOne<Captain, $this> */
+    public function captain(): HasOne
+    {
+        return $this->hasOne(Captain::class)->withTrashed();
+    }
+
     /**
      * Cards saved with the payment provider (5.3), the default first.
      *
@@ -88,6 +94,11 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isOwner(): bool
     {
         return $this->role === Role::Owner;
+    }
+
+    public function isCaptain(): bool
+    {
+        return $this->role === Role::Captain;
     }
 
     public function isCustomer(): bool

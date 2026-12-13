@@ -32,5 +32,12 @@ Schedule::command('payments:reconcile')->dailyAt('03:30')->timezone('America/Chi
 // The nightly insurance check (6.6): owners reminded 30 days before their boat's policy ends; an expired policy stops
 // the boat's bookings until the team approves a new one. 7 AM Chicago time.
 Schedule::command('listings:check-insurance')->dailyAt('07:00')->timezone('America/Chicago')->withoutOverlapping();
+
+// Captains (8.1–8.2): trip offers past their deadline expire (the team is told when a trip is left without a captain),
+// trips given directly and not acknowledged get one reminder, and licenses are checked every night (7:15 AM Chicago).
+Schedule::command('captains:expire-offers')->everyMinute()->withoutOverlapping();
+Schedule::command('captains:remind-unacknowledged')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('captains:check-licenses')->dailyAt('07:15')->timezone('America/Chicago')->withoutOverlapping();
+
 // Delete rows past their retention, e.g. login_events older than a year (LoginEvent::prunable).
 Schedule::command('model:prune')->daily();

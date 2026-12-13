@@ -1,8 +1,17 @@
 @extends('layouts.admin', ['title' => $captain->exists ? $captain->name : 'Add a captain', 'active' => 'captains'])
 
+@use('App\Enums\CaptainApplicationStatus')
+
 @php
     $editing = $captain->exists;
     $trashed = $editing && $captain->trashed();
+    $pending = $editing && ! $trashed && $captain->user_id !== null && $captain->application_status === CaptainApplicationStatus::Pending;
+    $changes = $editing && ! $trashed && is_array($captain->license_changes) ? $captain->license_changes : null;
+    $sensitiveErrors = $errors->getBag('sensitive');
+    $dialogError = fn (string $dialog, string $field) => old('dialog') === $dialog ? $sensitiveErrors->first($field) : null;
+    $reopen = fn (string $dialog) => old('dialog') === $dialog && $sensitiveErrors->any();
+    $daysOffErrors = $errors->getBag('daysOff');
+    $tz = config('app.display_timezone');
 @endphp
 
 @section('content')
@@ -32,6 +41,42 @@
             ]" />
         </div>
     @else
+        @if ($pending)
+            <x-admin.card title="Captain application" class="mt-6">
+                <p class="text-sm text-navy-600">{{ $captain->name }} ({{ $captain->user?->email }}) applied on {{ $captain->created_at->timezone($tz)->format('M j, Y') }}. Check the license document below before you decide; they are emailed either way.</p>
+                <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-4">
+                    <div><dt class="text-xs font-bold uppercase tracking-wider text-navy-400">License</dt><dd class="mt-1 text-navy-900">{{ $captain->license_type->label() }} · {{ $captain->maskedLicense() ?? '—' }}</dd></div>
+                    <div><dt class="text-xs font-bold uppercase tracking-wider text-navy-400">Expires</dt><dd class="mt-1 text-navy-900">{{ $captain->license_expires_on?->format('M j, Y') ?? '—' }}</dd></div>
+                    <div><dt class="text-xs font-bold uppercase tracking-wider text-navy-400">Guests allowed</dt><dd class="mt-1 text-navy-900">{{ $captain->max_passengers_licensed }}</dd></div>
+                    <div><dt class="text-xs font-bold uppercase tracking-wider text-navy-400">Documents</dt><dd class="mt-1 text-navy-900">{{ $captain->documents->count() }} · <a href="#documents" class="font-semibold underline">see below</a></dd></div>
+                </dl>
+                <div class="mt-5 flex flex-wrap gap-3">
+                    <x-button type="button" variant="dark" size="sm" icon-left="badge-check" data-open-modal="approve-captain">Approve</x-button>
+                    <x-button type="button" variant="outline" size="sm" data-open-modal="reject-captain">Don't approve</x-button>
+                </div>
+            </x-admin.card>
+        @endif
+
+        @if ($changes)
+            <x-admin.card title="License changes to review" id="license-review" class="mt-6 scroll-mt-24">
+                <p class="text-sm text-navy-600">Sent by the captain on {{ $captain->license_changes_at?->timezone($tz)->format('M j, Y · g:i A') }}. They apply only once you approve them.</p>
+                <x-admin.table min="min-w-[32rem]" class="mt-4">
+                    <x-slot:head><th scope="col">Detail</th><th scope="col">Now</th><th scope="col">New</th></x-slot:head>
+                    <tr><td>Type</td><td>{{ $captain->license_type->label() }}</td><td class="font-semibold">{{ \App\Enums\LicenseType::tryFrom((string) $changes['license_type'])?->label() ?? '—' }}</td></tr>
+                    <tr><td>Number</td><td>{{ $captain->maskedLicense() ?? '—' }}</td><td class="font-semibold">{{ filled($changes['license_number'] ?? null) ? '•••• '.mb_substr((string) $changes['license_number'], -4) : 'unchanged' }}</td></tr>
+                    <tr><td>Expires</td><td>{{ $captain->license_expires_on?->format('M j, Y') ?? '—' }}</td><td class="font-semibold">{{ \Illuminate\Support\Carbon::parse($changes['license_expires_on'])->format('M j, Y') }}</td></tr>
+                    <tr><td>Guests allowed</td><td>{{ $captain->max_passengers_licensed }}</td><td class="font-semibold">{{ $changes['max_passengers_licensed'] }}</td></tr>
+                </x-admin.table>
+                @if (filled($changes['document'] ?? null))
+                    <p class="mt-3 text-sm"><a href="{{ route('files.show', $changes['document']) }}" target="_blank" rel="noopener" class="font-semibold text-navy-950 underline">Open the new license document</a></p>
+                @endif
+                <div class="mt-5 flex flex-wrap gap-3">
+                    <x-button type="button" variant="dark" size="sm" data-open-modal="license-approve">Approve changes</x-button>
+                    <x-button type="button" variant="outline" size="sm" data-open-modal="license-decline">Decline</x-button>
+                </div>
+            </x-admin.card>
+        @endif
+
         <form method="POST" action="{{ $editing ? route('admin.captains.update', $captain) : route('admin.captains.store') }}" enctype="multipart/form-data" class="mt-6 grid gap-6 lg:grid-cols-3">
             @csrf
             @if ($editing)
@@ -66,6 +111,23 @@
                 <x-admin.card title="Photo">
                     <x-form.file name="photo" label="{{ $captain->photo_path ? 'Replace the photo' : 'Photo' }}" :preview="$captain->photoUrl()" :preview-alt="$captain->name" remove-label="Remove the photo" hint="JPG, PNG, WEBP or GIF, at least 300 × 300 px." />
                 </x-admin.card>
+
+                @if ($editing)
+                    <x-admin.card title="Login" id="account" class="scroll-mt-24">
+                        <p class="flex items-center gap-2 text-sm font-semibold text-navy-950">
+                            <x-admin.pill :tone="$captain->user_id ? $captain->application_status->tone() : 'muted'">{{ $captain->accountLabel() }}</x-admin.pill>
+                        </p>
+                        @if ($captain->user)
+                            <p class="mt-3 text-xs text-navy-500">Logs in as <a href="{{ route('admin.users.show', $captain->user) }}" class="font-semibold text-navy-950 underline">{{ $captain->user->email }}</a>.@if ($captain->approved_at) Approved {{ $captain->approved_at->timezone($tz)->format('M j, Y') }}.@endif</p>
+                        @else
+                            <p class="mt-3 text-xs text-navy-500">Captains need a login to get trip offers. The invite goes to {{ $captain->email }} and works for {{ $inviteUrlDays }} days; a new invite replaces the old link.</p>
+                            <x-button type="submit" form="invite-captain" variant="outline" size="sm" icon-left="send" class="mt-3">{{ $captain->invited_at ? 'Send the invite again' : 'Send invite' }}</x-button>
+                            @if ($errors->getBag('invite')->any())
+                                <p data-field-error class="mt-2 text-xs font-semibold text-red-600">{{ $errors->getBag('invite')->first() }}</p>
+                            @endif
+                        @endif
+                    </x-admin.card>
+                @endif
 
                 <x-admin.card title="Pay and status">
                     <div class="space-y-5">
@@ -111,6 +173,69 @@
                     <x-button type="submit" variant="dark" icon-left="upload">Upload</x-button>
                 </form>
             </x-admin.card>
+
+            <x-admin.card title="Days off" id="days-off" class="mt-6 scroll-mt-24 lg:max-w-3xl">
+                <p class="text-xs text-navy-500">No offers or trips on these days. The captain manages them too.</p>
+                @if ($daysOff->isNotEmpty())
+                    <ul class="mt-4 divide-y divide-navy-100">
+                        @foreach ($daysOff as $off)
+                            @php
+                                $first = $off->starts_at->setTimezone($tz);
+                                $last = $off->ends_at->setTimezone($tz)->subDay();
+                            @endphp
+                            <li class="flex items-center gap-3 py-3">
+                                <i data-lucide="calendar-x" class="h-5 w-5 shrink-0 text-navy-400"></i>
+                                <span class="min-w-0 flex-1 text-sm font-semibold text-navy-950">{{ $first->isSameDay($last) ? $first->format('D, M j, Y') : $first->format('M j').' – '.$last->format('M j, Y') }}@if ($off->reason)<span class="font-normal text-navy-500"> · {{ $off->reason }}</span>@endif</span>
+                                <form method="POST" action="{{ route('admin.captains.days-off.destroy', [$captain, $off]) }}">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="rounded-lg p-1.5 text-red-700 hover:bg-red-50" aria-label="Remove these days off"><i data-lucide="x" class="h-4 w-4"></i></button>
+                                </form>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+                <form method="POST" action="{{ route('admin.captains.days-off.store', $captain) }}" class="mt-4 grid gap-3 rounded-xl bg-navy-50 p-4 sm:grid-cols-[1fr_1fr_1.4fr_auto] sm:items-end">
+                    @csrf
+                    <x-form.input name="first_day" id="off-first" type="date" label="First day" required :min="now($tz)->toDateString()" :error="$daysOffErrors->first('first_day')" />
+                    <x-form.input name="last_day" id="off-last" type="date" label="Last day" required :min="now($tz)->toDateString()" :error="$daysOffErrors->first('last_day')" />
+                    <x-form.input name="reason" id="off-reason" label="Note (optional)" maxlength="120" :error="$daysOffErrors->first('reason')" />
+                    <x-button type="submit" variant="dark">Add</x-button>
+                </form>
+            </x-admin.card>
+
+            @if (! $captain->user_id)
+                <form id="invite-captain" method="POST" action="{{ route('admin.captains.invite', $captain) }}" class="hidden">@csrf</form>
+            @endif
+
+            @push('modals')
+                @if ($pending)
+                    <x-admin.modal id="approve-captain" title="Approve {{ $captain->name }}" :open="$reopen('approve-captain')">
+                        <x-admin.sensitive-form id="approve-captain" :action="route('admin.captains.approve', $captain)" submit="Approve captain">
+                            <x-form.input name="pay_rate" id="approve-pay" label="Pay rate (USD per hour)" required inputmode="decimal" maxlength="8" :value="old('dialog') === 'approve-captain' ? old('pay_rate') : null" hint="Internal. Trip offers show the captain rate × hours." :error="$dialogError('approve-captain', 'pay_rate')" />
+                        </x-admin.sensitive-form>
+                    </x-admin.modal>
+                    <x-admin.modal id="reject-captain" title="Don't approve {{ $captain->name }}" :open="$reopen('reject-captain')">
+                        <x-admin.sensitive-form id="reject-captain" :action="route('admin.captains.reject', $captain)" submit="Don't approve" danger>
+                            <x-form.textarea name="note" id="reject-note" label="Message to the captain" rows="3" required minlength="10" maxlength="500" placeholder="e.g. The license document is unreadable — please send a clear photo." :value="old('dialog') === 'reject-captain' ? old('note') : null" :error="$dialogError('reject-captain', 'note')" />
+                        </x-admin.sensitive-form>
+                    </x-admin.modal>
+                @endif
+                @if ($changes)
+                    <x-admin.modal id="license-approve" title="Approve the license changes" :open="$reopen('license-approve')">
+                        <x-admin.sensitive-form id="license-approve" :action="route('admin.captains.license', $captain)" submit="Approve changes">
+                            <input type="hidden" name="decision" value="approve">
+                            <p class="text-sm text-navy-600">The new details replace the saved ones at once.</p>
+                        </x-admin.sensitive-form>
+                    </x-admin.modal>
+                    <x-admin.modal id="license-decline" title="Decline the license changes" :open="$reopen('license-decline')">
+                        <x-admin.sensitive-form id="license-decline" :action="route('admin.captains.license', $captain)" submit="Decline changes" danger>
+                            <input type="hidden" name="decision" value="decline">
+                            <x-form.textarea name="note" id="license-note" label="Message to the captain" rows="3" required minlength="10" maxlength="500" :value="old('dialog') === 'license-decline' ? old('note') : null" :error="$dialogError('license-decline', 'note')" />
+                        </x-admin.sensitive-form>
+                    </x-admin.modal>
+                @endif
+            @endpush
         @endif
     @endif
 @endsection

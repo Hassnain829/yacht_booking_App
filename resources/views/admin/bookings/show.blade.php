@@ -5,7 +5,8 @@
     the history, the admin's notes and the status changes allowed now (a reason + the password).
     Since 5.4 (D23: no money goes back without the admin): cancel a confirmed trip with the refund the admin chooses,
     refund without cancelling, approve / decline the refund a guest's online cancellation asked for, and the
-    disputes Stripe reported. Assigning a captain comes with Phase 8.
+    disputes Stripe reported. Since 8.2: the captain — offers to captains (the first to accept gets the trip), direct
+    assignment, resend, withdraw offers, remove (sensitive) — through CaptainOfferService.
 --}}
 @php
     $tz = config('app.display_timezone');
@@ -70,16 +71,113 @@
                 @endif
             </x-admin.card>
 
-            <x-admin.card title="Captain">
-                @if ($booking->captain)
-                    <p class="font-bold text-navy-950">{{ $booking->captain->name }}</p>
-                    <p class="text-xs text-navy-500">{{ $booking->captain->email }} · {{ $booking->captain->phone }}</p>
+            <x-admin.card title="Captain" id="captain" class="scroll-mt-24">
+                @php
+                    $captainErrors = $errors->getBag('captains');
+                    $openOffers = $booking->captainOffers->filter(fn ($offer) => $offer->isOpen());
+                    $eligible = $candidates->whereNull('problem');
+                @endphp
+                @if ($captainErrors->any())
+                    <p data-field-error class="mb-4 flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700 ring-1 ring-red-200" role="alert"><i data-lucide="circle-alert" class="mt-0.5 h-4 w-4 shrink-0"></i>{{ $captainErrors->first() }}</p>
+                @endif
+
+                @if ($booking->captain_source === App\Enums\CaptainSource::Owner)
+                    <p class="text-sm text-navy-600">The boat's owner captains this trip.</p>
+                @elseif ($booking->captain)
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <p class="font-bold text-navy-950"><a href="{{ route('admin.captains.edit', $booking->captain) }}" class="hover:underline">{{ $booking->captain->name }}</a></p>
+                            <p class="text-xs text-navy-500">{{ $booking->captain->user?->email ?? $booking->captain->email }} · {{ $booking->captain->phone ?: '—' }}</p>
+                            <p class="mt-1 text-xs text-navy-500">{{ $booking->captain_assigned_via === App\Enums\CaptainAssignedVia::Offer ? 'Accepted an offer' : 'Assigned by the team' }}{{ $booking->captain_assigned_at ? ' · '.$booking->captain_assigned_at->setTimezone($tz)->format('M j, g:i A') : '' }}</p>
+                        </div>
+                        <x-admin.pill :tone="$booking->captain_acknowledged_at ? 'success' : 'warning'">{{ $booking->captain_acknowledged_at ? 'Acknowledged' : 'Not acknowledged yet' }}</x-admin.pill>
+                    </div>
+                    @if ($staffable)
+                        <div class="mt-4 flex flex-wrap gap-2">
+                            @if (! $booking->captain_acknowledged_at)
+                                <form method="POST" action="{{ route('admin.bookings.captain.resend', $booking->reference) }}">
+                                    @csrf
+                                    <x-button type="submit" variant="outline" size="sm" icon-left="send">Send again</x-button>
+                                </form>
+                            @endif
+                            <x-button type="button" variant="outline" size="sm" data-open-modal="captain-remove">Remove captain</x-button>
+                        </div>
+                    @endif
                 @else
-                    <p class="text-sm text-navy-500">No captain yet. Assigning captains and their trip offers come with the captain portal (Phase 8).</p>
+                    <p class="text-sm text-navy-500">{{ $staffable ? 'No captain yet. Send offers (the first to accept gets the trip) or give it to one captain directly.' : 'No captain.' }}</p>
+                @endif
+
+                @if ($staffable)
+                    @if (! $booking->captain)
+                        <form method="POST" action="{{ route('admin.bookings.captain.request', $booking->reference) }}" class="mt-5 space-y-4 rounded-xl bg-navy-50 p-4">
+                            @csrf
+                            <p class="text-sm font-bold text-navy-950">Request captains</p>
+                            <fieldset class="space-y-2 text-sm">
+                                <legend class="sr-only">Who gets the offer</legend>
+                                <label class="flex items-center gap-2"><input type="radio" name="who" value="all" @checked(old('who', 'all') === 'all') class="h-4 w-4 accent-navy-950"> All eligible captains ({{ $eligible->count() }})</label>
+                                <label class="flex items-center gap-2"><input type="radio" name="who" value="selected" @checked(old('who') === 'selected') class="h-4 w-4 accent-navy-950"> Only the captains I tick</label>
+                            </fieldset>
+                            <ul class="max-h-64 divide-y divide-navy-100 overflow-y-auto rounded-xl bg-white no-scrollbar ring-1 ring-navy-100">
+                                @forelse ($candidates as ['captain' => $candidate, 'problem' => $problem])
+                                    <li>
+                                        <label @class(['flex items-center gap-3 px-3 py-2.5 text-sm', 'text-navy-400' => $problem, 'cursor-pointer' => ! $problem])>
+                                            <input type="checkbox" name="captains[]" value="{{ $candidate->ulid }}" @disabled($problem) @checked(in_array($candidate->ulid, (array) old('captains', []), true)) class="h-4 w-4 accent-navy-950">
+                                            <span class="min-w-0 flex-1"><span @class(['block truncate font-semibold', 'text-navy-950' => ! $problem])>{{ $candidate->name }}</span>@if ($problem)<span class="block truncate text-xs">{{ $problem }}</span>@else<span class="block text-xs text-navy-500">{{ money($candidate->pay_rate_cents * $booking->hours, 'never') }} for this trip · up to {{ $candidate->max_passengers_licensed }} guests</span>@endif</span>
+                                        </label>
+                                    </li>
+                                @empty
+                                    <li class="px-3 py-3 text-sm text-navy-500">No captains yet. <a href="{{ route('admin.captains.create') }}" class="font-semibold underline">Add one</a>.</li>
+                                @endforelse
+                            </ul>
+                            <div class="flex flex-wrap items-end gap-3">
+                                <x-form.input name="hours" id="offer-hours" type="number" label="Open for (hours)" :value="$offerHours" required min="1" max="168" class="w-36" hint="Never past the trip start." />
+                                <x-button type="submit" variant="dark" icon-left="send">Send offers</x-button>
+                            </div>
+                        </form>
+                    @endif
+
+                    <form method="POST" action="{{ route('admin.bookings.captain.assign', $booking->reference) }}" class="mt-4 flex flex-wrap items-end gap-3">
+                        @csrf
+                        <div class="min-w-0 flex-1">
+                            <label for="assign-captain" class="text-sm font-bold text-navy-800">{{ $booking->captain ? 'Give the trip to another captain' : 'Or give it to one captain' }}</label>
+                            <select id="assign-captain" name="captain" required class="mt-2 w-full rounded-xl border border-navy-200 bg-white px-3 py-2.5 text-sm text-navy-900 focus:border-navy-950 focus:outline-hidden focus:ring-4 focus:ring-navy-100">
+                                <option value="">Choose a captain</option>
+                                @foreach ($candidates as ['captain' => $candidate, 'problem' => $problem])
+                                    @continue($candidate->getKey() === $booking->captain_id)
+                                    <option value="{{ $candidate->ulid }}" @disabled($problem)>{{ $candidate->name }}{{ $problem ? ' — '.$problem : '' }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <x-button type="submit" variant="outline">Assign</x-button>
+                    </form>
+
+                    @if ($openOffers->isNotEmpty())
+                        <form method="POST" action="{{ route('admin.bookings.captain.withdraw', $booking->reference) }}" class="mt-4">
+                            @csrf
+                            @method('DELETE')
+                            <x-button type="submit" variant="outline" size="sm" icon-left="circle-slash">Withdraw {{ $openOffers->count() }} open {{ Str::plural('offer', $openOffers->count()) }}</x-button>
+                        </form>
+                    @endif
+                @endif
+
+                @if ($booking->captainOffers->isNotEmpty())
+                    <p class="mt-6 text-xs font-bold uppercase tracking-wider text-navy-400">Offers</p>
+                    <ul class="mt-2 divide-y divide-navy-100 text-sm">
+                        @foreach ($booking->captainOffers as $offer)
+                            <li class="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                                <span class="min-w-0">
+                                    <span class="font-semibold text-navy-950">{{ $offer->captain?->name ?? 'Captain' }}</span>
+                                    <span class="text-xs text-navy-500"> · {{ money($offer->pay_cents, 'never') }} · {{ $offer->isOpen() ? 'answer by '.$offer->expires_at->setTimezone($tz)->format('M j, g:i A') : ($offer->responded_at ? $offer->responded_at->setTimezone($tz)->format('M j, g:i A') : 'deadline '.$offer->expires_at->setTimezone($tz)->format('M j, g:i A')) }}</span>
+                                    @if ($offer->decline_reason)<span class="block text-xs text-navy-500">"{{ $offer->decline_reason }}"</span>@endif
+                                </span>
+                                <x-admin.pill :tone="$offer->isOpen() ? 'warning' : ($offer->status === App\Enums\CaptainOfferStatus::Offered ? 'danger' : $offer->status->tone())">{{ $offer->status === App\Enums\CaptainOfferStatus::Offered && ! $offer->isOpen() ? 'Expired' : $offer->status->label() }}</x-admin.pill>
+                            </li>
+                        @endforeach
+                    </ul>
                 @endif
             </x-admin.card>
 
-            {{-- Notes: the internal note and the note for the captain (shown to the captain from Phase 8). --}}
+            {{-- Notes: the internal note and the note for the captain (shown to the captain with the trip, 8.2). --}}
             <x-admin.card title="Notes">
                 <form method="POST" action="{{ route('admin.bookings.notes', $booking->reference) }}" class="space-y-5">
                     @csrf
@@ -207,6 +305,13 @@
     </div>
 
     @push('modals')
+        @if ($staffable && $booking->captain)
+            <x-admin.modal id="captain-remove" title="Remove {{ $booking->captain->name }} from {{ $booking->reference }}" :open="$reopen('captain-remove')">
+                <x-admin.sensitive-form id="captain-remove" :action="route('admin.bookings.captain.remove', $booking->reference)" method="DELETE" submit="Remove captain" danger>
+                    <p class="text-sm text-navy-600">The captain is told the trip is off their schedule, and the trip needs a captain again.</p>
+                </x-admin.sensitive-form>
+            </x-admin.modal>
+        @endif
         @if ($targets !== [])
             <x-admin.modal id="booking-status" title="Change {{ $booking->reference }}'s status" :open="$reopen('booking-status')">
                 <x-admin.sensitive-form id="booking-status" :action="route('admin.bookings.status', $booking->reference)" submit="Change status">

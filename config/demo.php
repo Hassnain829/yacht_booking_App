@@ -195,13 +195,6 @@ return [
             ['image' => 'images/interior-salon.jpg', 'alt' => 'Yacht salon interior'],
             ['image' => 'images/exp-couple.jpg', 'alt' => 'Couple toasting on a yacht'],
         ],
-        // About page crew (Phase 8: public captain profiles from the captains table).
-        'team' => [
-            ['name' => 'Capt. Mike R.', 'initials' => 'MR', 'role' => 'Founder · 100-ton Master', 'bio' => '18 seasons on Lake Michigan. Knows the Playpen like his backyard.'],
-            ['name' => 'Capt. Sarah L.', 'initials' => 'SL', 'role' => 'Sailing Lead · OUPV', 'bio' => 'Former racing sailor and our go-to captain for proposals.'],
-            ['name' => 'Capt. Devon J.', 'initials' => 'DJ', 'role' => 'Senior Captain · 50-ton', 'bio' => 'River architecture buff — ask him about every bridge.'],
-            ['name' => 'Ana K.', 'initials' => 'AK', 'role' => 'Events & Guest Experience', 'bio' => 'Plans corporate events, weddings and every little surprise.'],
-        ],
         'quick_answers' => [
             ['question' => 'Is the captain included?', 'answer' => 'Yes — every charter includes a licensed captain, shown as its own line in your quote.'],
             ['question' => 'Can I change my date?', 'answer' => 'Date changes are free up to 14 days before your charter, subject to availability.'],

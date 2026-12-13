@@ -67,7 +67,7 @@
                             <td><a href="{{ route('admin.bookings.show', $b->reference) }}" class="font-bold text-navy-950 hover:underline">{{ $starts->format('D, M j') }}</a><span class="block text-xs text-navy-400">{{ $starts->format('g:i A') }} · {{ $b->reference }}</span></td>
                             <td><span class="font-semibold text-navy-900">{{ $b->boat?->title ?? '—' }}</span><span class="block text-xs text-navy-400">{{ $b->experience?->name ?? 'Private charter' }} · {{ $b->guests }} guests</span></td>
                             <td>{{ trim($b->contact_first_name.' '.$b->contact_last_name) ?: '—' }}</td>
-                            <td>@if ($b->captain){{ $b->captain->name }}@else<x-admin.pill tone="warning">Not assigned</x-admin.pill>@endif</td>
+                            <td>@if ($b->captain){{ $b->captain->name }}@elseif ($b->captain_source === App\Enums\CaptainSource::Owner)<span class="text-xs text-navy-500">Owner captains</span>@else<x-admin.pill tone="warning">Not assigned</x-admin.pill>@endif</td>
                             <td class="text-right font-bold text-navy-950">{{ money($b->total_cents, 'never') }}</td>
                         </tr>
                     @empty

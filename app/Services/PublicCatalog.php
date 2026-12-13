@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Enums\AmenityGroup;
+use App\Enums\CaptainApplicationStatus;
+use App\Enums\LicenseType;
 use App\Models\Addon;
 use App\Models\Boat;
+use App\Models\Captain;
 use App\Models\Experience;
 use App\Models\Harbor;
 use App\Models\Media;
@@ -13,6 +16,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Fluent;
+use Illuminate\Support\Str;
 
 /**
  * What the public site shows (PLAN 3.5–3.6): the database catalog, in the same shape the Phase 1 pages were
@@ -36,6 +40,9 @@ use Illuminate\Support\Fluent;
  * `lengths` are QuoteService::durations(), so the fleet filter and the booking card offer exactly the lengths the
  * price allows (the same with any experience: an experience has no length of its own, 2026-11-25). Each experience
  * carries its departure window (`time_slots`, `departs_label`) and days (`days_label`) for every page.
+ *
+ * The About page crew (8.1) is the captains the admin shows on the site (`is_public`): approved, switched on,
+ * not in the Trash, in the admin's order. Only the name, photo, license kind, years and a short bio go out.
  */
 class PublicCatalog
 {
@@ -45,9 +52,9 @@ class PublicCatalog
      * Versioned: bump it whenever the payload's shape changes, so a deploy never reads a payload built by the old
      * code (found in the user's QA, 2026-11-26: the booking card showed "departs null" until the cache expired).
      */
-    public const CACHE_KEY = 'catalog.public.v2';
+    public const CACHE_KEY = 'catalog.public.v3';
 
-    /** @var array{harbors: list<array<string, mixed>>, experiences: list<array<string, mixed>>, addons: list<array<string, mixed>>, yachts: list<array<string, mixed>>}|null */
+    /** @var array{harbors: list<array<string, mixed>>, experiences: list<array<string, mixed>>, addons: list<array<string, mixed>>, yachts: list<array<string, mixed>>, crew: list<array<string, mixed>>}|null */
     private ?array $payload = null;
 
     /** @var array<string, Collection<int, Fluent>> */
@@ -87,6 +94,12 @@ class PublicCatalog
     public function yacht(string $slug): ?Fluent
     {
         return $this->yachts()->firstWhere('slug', $slug);
+    }
+
+    /** The About page crew: captains shown on the site (8.1), at most 8. @return Collection<int, Fluent> */
+    public function crew(): Collection
+    {
+        return $this->built['crew'] ??= collect($this->payload()['crew'] ?? [])->map(fn (array $member) => new Fluent($member));
     }
 
     /** @return Collection<int, Fluent> */
@@ -170,7 +183,7 @@ class PublicCatalog
     /**
      * The cached catalog: plain arrays only (safe for any cache store).
      *
-     * @return array{harbors: list<array<string, mixed>>, experiences: list<array<string, mixed>>, addons: list<array<string, mixed>>, yachts: list<array<string, mixed>>}
+     * @return array{harbors: list<array<string, mixed>>, experiences: list<array<string, mixed>>, addons: list<array<string, mixed>>, yachts: list<array<string, mixed>>, crew: list<array<string, mixed>>}
      */
     private function payload(): array
     {
@@ -178,7 +191,7 @@ class PublicCatalog
     }
 
     /**
-     * @return array{harbors: list<array<string, mixed>>, experiences: list<array<string, mixed>>, addons: list<array<string, mixed>>, yachts: list<array<string, mixed>>}
+     * @return array{harbors: list<array<string, mixed>>, experiences: list<array<string, mixed>>, addons: list<array<string, mixed>>, yachts: list<array<string, mixed>>, crew: list<array<string, mixed>>}
      */
     private function build(): array
     {
@@ -238,6 +251,15 @@ class PublicCatalog
             'addons' => Addon::query()->active()->platform()->get()->map(fn (Addon $addon) => $this->addon($addon))->values()->all(),
             'yachts' => $yachts,
             'amenity_filters' => $amenityFilters,
+            'crew' => Captain::query()
+                ->where('application_status', CaptainApplicationStatus::Approved)
+                ->where('is_active', true)
+                ->where('is_public', true)
+                ->orderBy('sort')->orderBy('name')
+                ->limit(8)
+                ->get()
+                ->map(fn (Captain $captain) => $this->crewMember($captain))
+                ->values()->all(),
         ];
     }
 
@@ -350,6 +372,26 @@ class PublicCatalog
     }
 
     /** A public-disk path → "storage/…" for asset(); none → the placeholder. */
+    /** @return array{name: string, initials: string, role: string, bio: ?string, photo: ?string} */
+    private function crewMember(Captain $captain): array
+    {
+        $license = match ($captain->license_type) {
+            LicenseType::Master => 'USCG Master',
+            LicenseType::Oupv => 'USCG OUPV',
+            default => 'Licensed captain',
+        };
+        $years = (int) $captain->years_experience;
+        $words = preg_split('/\s+/', trim((string) preg_replace('/^capt(ain)?\.?\s+/i', '', $captain->name))) ?: [];
+
+        return [
+            'name' => $captain->name,
+            'initials' => Str::upper(collect($words)->filter()->take(2)->map(fn (string $word) => Str::substr($word, 0, 1))->implode('')),
+            'role' => $years > 0 ? $license.' · '.$years.' '.Str::plural('year', $years) : $license,
+            'bio' => blank($captain->bio) ? null : Str::limit(trim((string) $captain->bio), 160),
+            'photo' => blank($captain->photo_path) ? null : $this->path($captain->photo_path),
+        ];
+    }
+
     private function path(?string $path): string
     {
         return blank($path) ? self::PLACEHOLDER : 'storage/'.ltrim($path, '/');

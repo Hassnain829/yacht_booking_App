@@ -2,25 +2,36 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\CaptainApplicationStatus;
 use App\Enums\LicenseType;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ApproveCaptainRequest;
+use App\Http\Requests\Admin\CaptainDaysOffRequest;
 use App\Http\Requests\Admin\CaptainDocumentRequest;
 use App\Http\Requests\Admin\CaptainRequest;
+use App\Http\Requests\Admin\InviteCaptainRequest;
 use App\Http\Requests\Admin\RecordLifecycleRequest;
+use App\Http\Requests\Admin\RejectCaptainRequest;
+use App\Http\Requests\Admin\ReviewCaptainLicenseRequest;
 use App\Models\Captain;
+use App\Models\CaptainUnavailability;
 use App\Services\AuditService;
+use App\Services\CaptainAccountService;
 use App\Services\MediaService;
 use App\Services\RecordWriter;
 use App\Services\TrashService;
 use App\Support\Admin\ListQuery;
+use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
  * Admin → Captains (PLAN §6.4, 3.4.6): captain profiles — photo, contact, license (number encrypted, documents
- * private), passengers allowed, pay rate — and the Trash. Accounts, applications and trip offers: Phase 8.
+ * private), passengers allowed, pay rate — and the Trash. Since 8.1 (D19): applications (approve with the pay rate /
+ * reject, sensitive), invites (signed link), license changes to review (sensitive) and days off.
  */
 class CaptainController extends Controller
 {
@@ -33,13 +44,14 @@ class CaptainController extends Controller
         $list = new ListQuery($request);
         $q = $list->search();
         $inTrash = $list->inTrash();
-        $status = $list->pick('status', ['active', 'inactive']);
+        $status = $list->pick('status', ['active', 'inactive', 'applications']);
         $license = $list->pick('license', ['expiring', 'expired']);
         [$sort, $column, $dir] = $list->sort(self::SORTS, 'sort');
 
         $captains = Captain::query()
             ->when($inTrash, fn ($query) => $query->onlyTrashed())
-            ->when($status, fn ($query) => $query->where('is_active', $status === 'active'))
+            ->when($status === 'applications', fn ($query) => $query->where('application_status', CaptainApplicationStatus::Pending)->whereNotNull('user_id'))
+            ->when(in_array($status, ['active', 'inactive'], true), fn ($query) => $query->where('is_active', $status === 'active'))
             ->when($license === 'expired', fn ($query) => $query->whereDate('license_expires_on', '<', today()))
             ->when($license === 'expiring', fn ($query) => $query->whereDate('license_expires_on', '>=', today())->whereDate('license_expires_on', '<=', today()->addDays(30)))
             ->when($q !== '', fn ($query) => $query->where(fn ($where) => $where
@@ -56,7 +68,11 @@ class CaptainController extends Controller
             'inTrash' => $inTrash,
             'sort' => $sort,
             'dir' => $dir,
-            'counts' => ['active' => Captain::query()->count(), 'trash' => Captain::onlyTrashed()->count()],
+            'counts' => [
+                'active' => Captain::query()->count(),
+                'trash' => Captain::onlyTrashed()->count(),
+                'applications' => Captain::query()->where('application_status', CaptainApplicationStatus::Pending)->whereNotNull('user_id')->count(),
+            ],
         ]);
     }
 
@@ -86,7 +102,7 @@ class CaptainController extends Controller
     {
         Gate::authorize('viewAny', Captain::class);
 
-        return $this->form($captain->load('documents'));
+        return $this->form($captain->load(['documents', 'user']));
     }
 
     public function update(CaptainRequest $request, Captain $captain, RecordWriter $writer): RedirectResponse
@@ -116,6 +132,60 @@ class CaptainController extends Controller
         return redirect()->to(route('admin.captains.edit', $captain).'#documents')->with('status', 'Document deleted.');
     }
 
+    /** Send (or send again) the invite: a signed link to the profile's email (8.1). */
+    public function invite(InviteCaptainRequest $request, Captain $captain, CaptainAccountService $accounts): RedirectResponse
+    {
+        try {
+            $accounts->invite($captain, $request->user());
+        } catch (ValidationException $e) {
+            throw $e->errorBag('invite');
+        }
+
+        return redirect()->to(route('admin.captains.edit', $captain).'#account')->with('status', "Invite sent to {$captain->email}. The link works for ".CaptainAccountService::INVITE_DAYS.' days.');
+    }
+
+    public function approve(ApproveCaptainRequest $request, Captain $captain, CaptainAccountService $accounts): RedirectResponse
+    {
+        $accounts->approve($captain, $request->user(), Money::toCents($request->validated('pay_rate')), $request->reason());
+
+        return redirect()->route('admin.captains.edit', $captain)->with('status', "{$captain->name} is approved and was emailed.");
+    }
+
+    public function reject(RejectCaptainRequest $request, Captain $captain, CaptainAccountService $accounts): RedirectResponse
+    {
+        $accounts->reject($captain, $request->user(), trim((string) $request->validated('note')), $request->reason());
+
+        return redirect()->route('admin.captains.edit', $captain)->with('status', "{$captain->name}'s application was not approved. They were emailed the reason.");
+    }
+
+    public function reviewLicense(ReviewCaptainLicenseRequest $request, Captain $captain, CaptainAccountService $accounts): RedirectResponse
+    {
+        $approve = $request->validated('decision') === 'approve';
+        $accounts->reviewLicense($captain, $request->user(), $approve, $request->reason(), $approve ? null : trim((string) $request->validated('note')));
+
+        return redirect()->to(route('admin.captains.edit', $captain).'#license-review')->with('status', $approve ? 'License changes approved.' : 'License changes declined. The captain was told why.');
+    }
+
+    public function storeDaysOff(CaptainDaysOffRequest $request, Captain $captain, CaptainAccountService $accounts): RedirectResponse
+    {
+        try {
+            $accounts->addDaysOff($captain, $request->validated('first_day'), $request->validated('last_day'), $request->validated('reason'), $request->user());
+        } catch (ValidationException $e) {
+            throw $e->errorBag('daysOff');
+        }
+
+        return redirect()->to(route('admin.captains.edit', $captain).'#days-off')->with('status', 'Days off saved.');
+    }
+
+    public function destroyDaysOff(Request $request, Captain $captain, string $day, CaptainAccountService $accounts): RedirectResponse
+    {
+        Gate::authorize('update', $captain);
+        $off = CaptainUnavailability::query()->where('ulid', $day)->where('captain_id', $captain->getKey())->firstOrFail();
+        $accounts->removeDaysOff($off, $request->user());
+
+        return redirect()->to(route('admin.captains.edit', $captain).'#days-off')->with('status', 'Days off removed.');
+    }
+
     public function trash(RecordLifecycleRequest $request, Captain $captain, TrashService $trash): RedirectResponse
     {
         $trash->trash($captain, $request->reason(), $request->user());
@@ -143,6 +213,8 @@ class CaptainController extends Controller
             'captain' => $captain,
             'licenseTypes' => collect(LicenseType::cases())->mapWithKeys(fn (LicenseType $t) => [$t->value => $t->label()])->all(),
             'trashBlockers' => $captain->exists && ! $captain->trashed() ? $captain->trashBlockers() : [],
+            'daysOff' => $captain->exists ? $captain->unavailability()->where('ends_at', '>', now())->limit(100)->get() : collect(),
+            'inviteUrlDays' => CaptainAccountService::INVITE_DAYS,
             'deleteBlockers' => $captain->trashed() ? $captain->permanentDeleteBlockers() : [],
         ]);
     }

@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\AddonController as AdminAddonController;
 use App\Http\Controllers\Admin\AmenityController as AdminAmenityController;
 use App\Http\Controllers\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Admin\BoatController as AdminBoatController;
+use App\Http\Controllers\Admin\BookingCaptainController as AdminBookingCaptainController;
 use App\Http\Controllers\Admin\BookingController as AdminBookingController;
 use App\Http\Controllers\Admin\BookingRefundController as AdminBookingRefundController;
 use App\Http\Controllers\Admin\CancellationPolicyController as AdminPolicyController;
@@ -29,6 +30,14 @@ use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\BookingCardController;
 use App\Http\Controllers\BookingConfirmationController;
 use App\Http\Controllers\BookingController;
+use App\Http\Controllers\Captain\AvailabilityController as CaptainAvailabilityController;
+use App\Http\Controllers\Captain\DashboardController as CaptainDashboardController;
+use App\Http\Controllers\Captain\NotificationController as CaptainNotificationController;
+use App\Http\Controllers\Captain\OfferController as CaptainOfferController;
+use App\Http\Controllers\Captain\ProfileController as CaptainProfileController;
+use App\Http\Controllers\Captain\TripController as CaptainTripController;
+use App\Http\Controllers\CaptainApplicationController;
+use App\Http\Controllers\CaptainInviteController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ExperienceController;
 use App\Http\Controllers\FileController;
@@ -172,6 +181,39 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'active', 'verified'
         ->middleware('throttle:complaint-response')->name('complaints.respond');
 });
 
+// Captains (8.1–8.2, D19). Applying: the page is public, the form needs a signed-in, verified customer. The invite is
+// a signed link (7 days; a newer invite or a used one → 404). The captain area: signed in, active, verified, the
+// captain role; everything but the dashboard and the bell also needs an approved profile (`captain.approved`).
+// A captain sees a trip only while holding an open offer for it or being down for it (else 404, CaptainTrips).
+Route::get('/captains/apply', [CaptainApplicationController::class, 'show'])->name('captains.apply');
+Route::post('/captains/apply', [CaptainApplicationController::class, 'store'])->middleware(['auth', 'active', 'verified', 'throttle:captain-apply'])->name('captains.apply.store');
+Route::controller(CaptainInviteController::class)->prefix('captain/invite/{captain}')->name('captain.invite.')->where(['captain' => '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}'])
+    ->middleware(['signed', 'throttle:captain-invite'])->group(function () {
+        Route::get('/', 'show')->name('show');
+        Route::post('/', 'store')->name('store');
+    });
+Route::prefix('captain')->name('captain.')->middleware(['auth', 'active', 'verified', 'can:access-captain-area'])->group(function () {
+    $ulid = '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}';
+    Route::get('/', CaptainDashboardController::class)->name('dashboard');
+    Route::get('/notifications', [CaptainNotificationController::class, 'index'])->name('notifications');
+    Route::post('/notifications/read', [CaptainNotificationController::class, 'read'])->middleware('throttle:captain')->name('notifications.read');
+    Route::middleware('captain.approved')->group(function () use ($ulid) {
+        Route::get('/offers', [CaptainOfferController::class, 'index'])->name('offers.index');
+        Route::post('/offers/{offer}/accept', [CaptainOfferController::class, 'accept'])->where('offer', $ulid)->middleware('throttle:captain-offers')->name('offers.accept');
+        Route::post('/offers/{offer}/decline', [CaptainOfferController::class, 'decline'])->where('offer', $ulid)->middleware('throttle:captain-offers')->name('offers.decline');
+        Route::get('/trips', [CaptainTripController::class, 'index'])->name('trips.index');
+        Route::get('/trips/{booking}', [CaptainTripController::class, 'show'])->where('booking', $ulid)->name('trips.show');
+        Route::post('/trips/{booking}/acknowledge', [CaptainTripController::class, 'acknowledge'])->where('booking', $ulid)->middleware('throttle:captain-offers')->name('trips.acknowledge');
+        Route::post('/trips/{booking}/release', [CaptainTripController::class, 'release'])->where('booking', $ulid)->middleware('throttle:captain-offers')->name('trips.release');
+        Route::get('/availability', [CaptainAvailabilityController::class, 'index'])->name('availability');
+        Route::post('/availability', [CaptainAvailabilityController::class, 'store'])->middleware('throttle:captain')->name('availability.store');
+        Route::delete('/availability/{day}', [CaptainAvailabilityController::class, 'destroy'])->where('day', $ulid)->middleware('throttle:captain')->name('availability.destroy');
+        Route::get('/profile', [CaptainProfileController::class, 'show'])->name('profile');
+        Route::put('/profile', [CaptainProfileController::class, 'update'])->middleware('throttle:uploads')->name('profile.update');
+        Route::post('/profile/license', [CaptainProfileController::class, 'license'])->middleware('throttle:uploads')->name('profile.license');
+    });
+});
+
 // Customer account — signed-in and active. My trips are the guest's own bookings (4.7; BookingPolicy: other people's
 // trips → 404). A confirmed trip is cancelled online (5.4): its refund waits for the admin (D23). Saved cards (5.3):
 // the guest's own only (CustomerPaymentMethodPolicy); the server asks the provider whether a card was saved.
@@ -243,6 +285,14 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
         Route::put('/notes', 'notes')->middleware('throttle:admin')->name('notes');
         Route::post('/status', 'status')->middleware('throttle:admin-sensitive')->name('status');
     });
+    // A booking's captain (8.2): request captains (offers), withdraw them, assign directly, resend, remove (sensitive).
+    Route::controller(AdminBookingCaptainController::class)->prefix('bookings/{booking:reference}/captain')->name('bookings.captain.')->where(['booking' => 'CYB-[A-Z0-9]{6}'])->group(function () {
+        Route::post('/offers', 'request')->middleware('throttle:admin')->name('request');
+        Route::delete('/offers', 'withdraw')->middleware('throttle:admin')->name('withdraw');
+        Route::post('/', 'assign')->middleware('throttle:admin')->name('assign');
+        Route::post('/resend', 'resend')->middleware('throttle:admin')->name('resend');
+        Route::delete('/', 'remove')->middleware('throttle:admin-sensitive')->name('remove');
+    });
     Route::controller(AdminBookingRefundController::class)->prefix('bookings/{booking:reference}')->name('bookings.')->where(['booking' => 'CYB-[A-Z0-9]{6}', 'refund' => $ulid])->middleware('throttle:admin-sensitive')->group(function () {
         Route::post('/cancel', 'cancel')->middleware('idempotent')->name('cancel');
         Route::post('/refunds', 'store')->middleware('idempotent')->name('refunds.store');
@@ -291,8 +341,16 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
         Route::put('/{policy}', 'update')->middleware('throttle:admin-sensitive')->name('update');
     });
 
-    // Captains (3.4.6): profiles. Accounts, applications and trip offers: Phase 8.
+    // Captains (3.4.6): profiles. 8.1: invites, applications (approve / reject), license changes (sensitive), days off.
     $records('captains', 'captain', AdminCaptainController::class, $ulid);
+    Route::controller(AdminCaptainController::class)->prefix('captains/{captain}')->name('captains.')->where(['captain' => $ulid, 'day' => $ulid])->group(function () {
+        Route::post('/invite', 'invite')->middleware('throttle:admin-sensitive')->name('invite');
+        Route::post('/approve', 'approve')->middleware('throttle:admin-sensitive')->name('approve');
+        Route::post('/reject', 'reject')->middleware('throttle:admin-sensitive')->name('reject');
+        Route::post('/license', 'reviewLicense')->middleware('throttle:admin-sensitive')->name('license');
+        Route::post('/days-off', 'storeDaysOff')->middleware('throttle:admin')->name('days-off.store');
+        Route::delete('/days-off/{day}', 'destroyDaysOff')->middleware('throttle:admin')->name('days-off.destroy');
+    });
     Route::controller(AdminCaptainController::class)->prefix('captains/{captain}/documents')->name('captains.documents.')->where(['captain' => $ulid])->group(function () {
         Route::post('/', 'storeDocument')->middleware('throttle:uploads')->name('store');
         Route::delete('/{document}', 'destroyDocument')->whereUuid('document')->middleware('throttle:admin')->name('destroy');

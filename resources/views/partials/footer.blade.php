@@ -49,6 +49,7 @@
                         @endforeach
                         <li><a href="{{ route('yachts.index') }}" class="hover:text-white">Book Now</a></li>
                         <li><a href="{{ route('owner.dashboard') }}" class="hover:text-white">Owner Dashboard</a></li>
+                        <li><a href="{{ route('captains.apply') }}" class="hover:text-white">Become a Captain</a></li>
                     </ul>
                 </div>
                 <div>

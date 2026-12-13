@@ -45,6 +45,21 @@ class UserAccountService
         return true;
     }
 
+    /**
+     * A customer becomes a captain when they apply or accept an invite (8.1, D19). One role per account (PLAN §4.1):
+     * owners and admins can't. The caller regenerates the session if this is the current user.
+     */
+    public function makeCaptain(User $user, ?User $actor = null): bool
+    {
+        if (! $user->isCustomer()) {
+            return false;
+        }
+        $user->forceFill(['role' => Role::Captain])->save();
+        $this->audit->record('user.role_changed', $user, ['role' => Role::Customer->value], ['role' => Role::Captain->value], actor: $actor ?? $user);
+
+        return true;
+    }
+
     /** Suspend, ban or re-activate an account. Suspending or banning logs it out everywhere. */
     public function setStatus(User $user, UserStatus $status, User $actor, ?string $reason = null): void
     {

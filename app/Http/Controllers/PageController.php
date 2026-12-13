@@ -83,7 +83,7 @@ class PageController extends Controller
     {
         return view('pages.about', [
             'harbors' => $catalog->harbors(),
-            'team' => $catalog->content('team'),
+            'team' => $catalog->crew(),
             'rating' => $catalog->content('rating'),
         ]);
     }

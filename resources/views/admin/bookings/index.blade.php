@@ -81,7 +81,7 @@
                     <td><span class="font-semibold text-navy-900">{{ $b->boat?->title }}</span>@if ($b->boat?->ownership === App\Enums\BoatOwnership::Owner) <x-admin.pill tone="brass">Owner</x-admin.pill>@endif<span class="block text-xs text-navy-400">{{ $b->experience?->name ?? 'Private charter' }}</span></td>
                     <td>{{ trim($b->contact_first_name.' '.$b->contact_last_name) ?: '—' }}</td>
                     <td>{{ $b->guests }}</td>
-                    <td>@if ($b->captain){{ $b->captain->name }}@elseif ($b->status === App\Enums\BookingStatus::Confirmed && $b->ends_at->isFuture())<x-admin.pill tone="warning">Not assigned</x-admin.pill>@else<span class="text-navy-300">—</span>@endif</td>
+                    <td>@if ($b->captain){{ $b->captain->name }}@elseif ($b->captain_source === App\Enums\CaptainSource::Owner)<span class="text-xs text-navy-500">Owner captains</span>@elseif ($b->status === App\Enums\BookingStatus::Confirmed && $b->ends_at->isFuture())<x-admin.pill tone="warning">Not assigned</x-admin.pill>@else<span class="text-navy-300">—</span>@endif</td>
                     <td><x-admin.pill :tone="$b->status->tone()">{{ $b->status->label() }}</x-admin.pill>@if ($b->refunds_awaiting > 0)<span class="mt-1 block"><x-admin.pill tone="warning">Refund to approve</x-admin.pill></span>@endif</td>
                     <td class="whitespace-nowrap font-bold text-navy-950">{{ money($b->total_cents, 'always') }}@if ($b->status === App\Enums\BookingStatus::Hold)<span class="block text-[11px] font-semibold text-navy-400">not paid yet</span>@endif</td>
                 </tr>

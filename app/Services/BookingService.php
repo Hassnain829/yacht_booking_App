@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\BookingItemType;
 use App\Enums\BookingStatus;
+use App\Enums\CaptainSource;
 use App\Enums\PaymentIntentStatus;
 use App\Models\Booking;
 use App\Models\BookingStatusHistory;
@@ -162,6 +163,8 @@ class BookingService
             'gratuity_cents' => $quote->gratuityCents,
             'total_cents' => $quote->totalCents,
             'pricing_snapshot' => $quote->pricingSnapshot,
+            // Whose captain drives (8.2): an owner-captained trip never needs one of ours.
+            'captain_source' => ($quote->pricingSnapshot['captain_source'] ?? null) === CaptainSource::Owner->value ? CaptainSource::Owner : CaptainSource::Platform,
         ])->save();
 
         $booking->items()->whereNull('booking_extension_id')->delete();

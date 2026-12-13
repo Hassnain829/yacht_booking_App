@@ -35,8 +35,13 @@
                     <a href="{{ $account->role === 'admin' ? route('admin.dashboard') : route('account.trips.index') }}" class="rounded-xl bg-white/5 px-3 py-2.5 text-center hover:bg-white/10">{{ $account->role === 'admin' ? 'Admin dashboard' : 'My trips' }}</a>
                     @if ($account->role === 'owner')
                         <a href="{{ route('owner.dashboard') }}" class="rounded-xl bg-white/5 px-3 py-2.5 text-center hover:bg-white/10">Owner dashboard</a>
+                    @elseif ($account->role === 'captain')
+                        <a href="{{ route('captain.dashboard') }}" class="rounded-xl bg-white/5 px-3 py-2.5 text-center hover:bg-white/10">Captain dashboard</a>
                     @else
                         <a href="{{ route('account.profile') }}" class="rounded-xl bg-white/5 px-3 py-2.5 text-center hover:bg-white/10">Profile</a>
+                    @endif
+                    @if ($account->role === 'customer')
+                        <a href="{{ route('captains.apply') }}" class="col-span-2 rounded-xl bg-white/5 px-3 py-2.5 text-center hover:bg-white/10">Become a captain</a>
                     @endif
                 </div>
             @else

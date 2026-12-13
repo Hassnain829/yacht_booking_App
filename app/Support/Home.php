@@ -6,7 +6,8 @@ use App\Models\User;
 
 /**
  * Where a signed-in user lands (PLAN §4.2) when there is no page they were trying to reach:
- * the admin → the admin dashboard, an owner → the owner dashboard, everyone else → My trips.
+ * the admin → the admin dashboard, an owner → the owner dashboard, a captain → the captain dashboard (8.1),
+ * everyone else → My trips.
  */
 final class Home
 {
@@ -15,6 +16,7 @@ final class Home
         return match (true) {
             $user?->isAdmin() === true => route('admin.dashboard'),
             $user?->isOwner() === true => route('owner.dashboard'),
+            $user?->isCaptain() === true => route('captain.dashboard'),
             default => route('account.trips.index'),
         };
     }

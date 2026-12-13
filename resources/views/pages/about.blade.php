@@ -67,7 +67,8 @@
         </div>
     </section>
 
-    {{-- Crew --}}
+    {{-- Crew: the captains the admin shows on the site (Admin → Captains → "Show on the site") --}}
+    @if ($team->isNotEmpty())
     <section class="py-24 md:py-32">
         <div class="container">
             <div class="reveal flex flex-col justify-between gap-6 md:flex-row md:items-end">
@@ -77,15 +78,22 @@
             <div class="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                 @foreach ($team as $member)
                     <div class="reveal rounded-3xl bg-white p-7 text-center shadow-card ring-1 ring-navy-100" @if ($loop->index) data-delay="{{ $loop->index }}" @endif>
-                        <span @class(['mx-auto grid h-24 w-24 place-items-center rounded-full font-display text-3xl', 'bg-navy-950 text-brass-300' => $loop->even === false, 'bg-brass-400 text-navy-950' => $loop->even]) aria-hidden="true">{{ $member->initials }}</span>
+                        @if ($member->photo)
+                            <img src="{{ asset($member->photo) }}" alt="" loading="lazy" class="mx-auto h-24 w-24 rounded-full object-cover">
+                        @else
+                            <span @class(['mx-auto grid h-24 w-24 place-items-center rounded-full font-display text-3xl', 'bg-navy-950 text-brass-300' => $loop->even === false, 'bg-brass-400 text-navy-950' => $loop->even]) aria-hidden="true">{{ $member->initials }}</span>
+                        @endif
                         <h3 class="mt-5 font-display text-2xl text-navy-950">{{ $member->name }}</h3>
                         <p class="text-sm font-semibold text-brass-600">{{ $member->role }}</p>
-                        <p class="mt-3 text-sm text-navy-500">{{ $member->bio }}</p>
+                        @if ($member->bio)
+                            <p class="mt-3 text-sm text-navy-500">{{ $member->bio }}</p>
+                        @endif
                     </div>
                 @endforeach
             </div>
         </div>
     </section>
+    @endif
 
     {{-- Harbors --}}
     <section class="bg-white py-24 md:py-32">

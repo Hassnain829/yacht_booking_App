@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\BookingStatus;
+use App\Enums\CaptainAssignedVia;
+use App\Enums\CaptainSource;
 use App\Enums\PaymentStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\BookingFactory;
@@ -128,6 +130,30 @@ class Booking extends Model
         return $this->status === BookingStatus::Hold && $this->takesTime($now);
     }
 
+    /** Trip offers sent to captains (8.2), newest first. @return HasMany<CaptainTripOffer, $this> */
+    public function captainOffers(): HasMany
+    {
+        return $this->hasMany(CaptainTripOffer::class)->orderByDesc('id');
+    }
+
+    /**
+     * Trips that still need one of our captains (§7.8): confirmed, ahead, no captain yet, and not driven by the
+     * boat's owner (`captain_source`, kept from the price snapshot).
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeNeedsCaptain(Builder $query, ?CarbonImmutable $now = null): void
+    {
+        $query->where('status', BookingStatus::Confirmed)->whereNull('captain_id')
+            ->where('captain_source', CaptainSource::Platform)->where('starts_at', '>', $now ?? CarbonImmutable::now());
+    }
+
+    public function needsCaptain(?CarbonImmutable $now = null): bool
+    {
+        return $this->status === BookingStatus::Confirmed && $this->captain_id === null
+            && $this->captain_source === CaptainSource::Platform && $this->starts_at->greaterThan($now ?? CarbonImmutable::now());
+    }
+
     /** @return HasMany<BookingStatusHistory, $this> */
     public function statusHistory(): HasMany
     {
@@ -177,6 +203,9 @@ class Booking extends Model
             'captain_assigned_at' => 'immutable_datetime',
             'captain_notified_at' => 'immutable_datetime',
             'captain_acknowledged_at' => 'immutable_datetime',
+            'captain_ack_reminded_at' => 'immutable_datetime',
+            'captain_source' => CaptainSource::class,
+            'captain_assigned_via' => CaptainAssignedVia::class,
             'subtotal_cents' => 'integer',
             'discount_cents' => 'integer',
             'tax_cents' => 'integer',

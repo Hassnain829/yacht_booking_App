@@ -4,6 +4,7 @@ namespace App\Support\Admin;
 
 use App\Enums\BoatStatus;
 use App\Enums\BookingStatus;
+use App\Enums\CaptainApplicationStatus;
 use App\Enums\ComplaintStatus;
 use App\Enums\LedgerEntryStatus;
 use App\Enums\LedgerEntryType;
@@ -12,6 +13,7 @@ use App\Enums\PayoutStatus;
 use App\Models\Boat;
 use App\Models\Booking;
 use App\Models\BookingComplaint;
+use App\Models\Captain;
 use App\Models\LedgerEntry;
 use App\Models\Payment;
 use App\Models\Payout;
@@ -36,7 +38,9 @@ final class AdminSummary
             ['clipboard-check', 'Listings to review', Boat::query()->where('status', BoatStatus::PendingReview)->count(), route('admin.listings.index')],
             ['landmark', 'Withdrawals to approve', Payout::query()->whereIn('status', [PayoutStatus::Requested, PayoutStatus::Failed])->count(), route('admin.payouts.index')],
             ['message-square-warning', 'Open complaints', BookingComplaint::query()->where('status', ComplaintStatus::Open)->count(), route('admin.complaints.index')],
-            ['ship-wheel', 'Trips without a captain', Booking::query()->where('status', BookingStatus::Confirmed)->where('starts_at', '>', now())->whereNull('captain_id')->count(), route('admin.bookings.index', ['captain' => 'none', 'when' => 'upcoming'])],
+            ['ship-wheel', 'Trips without a captain', Booking::query()->needsCaptain()->count(), route('admin.bookings.index', ['captain' => 'none', 'when' => 'upcoming'])],
+            ['id-card', 'Captain applications', Captain::query()->where('application_status', CaptainApplicationStatus::Pending)->whereNotNull('user_id')->count(), route('admin.captains.index', ['status' => 'applications'])],
+            ['file-badge', 'License changes to review', Captain::query()->whereNotNull('license_changes_at')->count(), route('admin.captains.index')],
             ['undo-2', 'Refunds to approve', Refund::query()->awaitingApproval()->count(), route('admin.payments.index', ['tab' => 'refunds'])],
             ['mail', 'New messages', $this->demo->messages()->where('status', 'new')->count(), route('admin.inbox.index')], // demo until Phase 9
         ];

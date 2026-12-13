@@ -123,6 +123,8 @@ class DemoFleetSeeder extends Seeder
                 'license_expires_on' => now()->addDays($captain['license_expires_days'])->toDateString(),
                 'max_passengers_licensed' => $types[$captain['license_type']]['max_passengers'],
                 'pay_rate_cents' => $captain['rate_cents'],
+                'years_experience' => $captain['years'] ?? null,
+                'bio' => $captain['bio'] ?? null,
                 'is_active' => $captain['active'],
                 'is_public' => true,
                 'sort' => $sort,

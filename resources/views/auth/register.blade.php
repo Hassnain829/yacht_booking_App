@@ -18,4 +18,5 @@
     </form>
 
     <p class="mt-8 text-center text-sm text-navy-500">Already have an account? <a href="{{ route('login') }}" class="font-bold text-navy-950 underline-offset-2 hover:underline">Log in</a></p>
+    <p class="mt-3 text-center text-sm text-navy-500">Licensed captain? <a href="{{ route('captains.apply') }}" class="font-bold text-navy-950 underline-offset-2 hover:underline">Apply to Sail with us</a></p>
 @endsection

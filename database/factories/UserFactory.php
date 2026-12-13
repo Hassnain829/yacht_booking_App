@@ -47,6 +47,12 @@ class UserFactory extends Factory
         return $this->afterMaking(fn (User $user) => $user->forceFill(['role' => Role::Owner]));
     }
 
+    /** A captain account (8.1). Pair it with a Captain profile (CaptainFactory::withAccount()). */
+    public function captain(): static
+    {
+        return $this->afterMaking(fn (User $user) => $user->forceFill(['role' => Role::Captain]));
+    }
+
     public function admin(): static
     {
         return $this->afterMaking(fn (User $user) => $user->forceFill(['role' => Role::Admin]));

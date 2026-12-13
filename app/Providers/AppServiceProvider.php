@@ -11,6 +11,8 @@ use App\Models\Booking;
 use App\Models\BookingComplaint;
 use App\Models\CancellationPolicy;
 use App\Models\Captain;
+use App\Models\CaptainTripOffer;
+use App\Models\CaptainUnavailability;
 use App\Models\Experience;
 use App\Models\Harbor;
 use App\Models\Media;
@@ -97,7 +99,7 @@ class AppServiceProvider extends ServiceProvider
         // The cached public catalog (3.6) is cleared after any catalog change commits. Restoring saves, and a
         // permanent delete fires `deleted`, so these two events cover the Trash too. Changes without model events
         // (pivot syncs, photo order) call PublicCatalog::flushAfterCommit() themselves.
-        foreach ([Boat::class, Harbor::class, Experience::class, Addon::class, Amenity::class, Media::class, CancellationPolicy::class] as $model) {
+        foreach ([Boat::class, Captain::class, Harbor::class, Experience::class, Addon::class, Amenity::class, Media::class, CancellationPolicy::class] as $model) {
             $model::saved(fn () => PublicCatalog::flushAfterCommit());
             $model::deleted(fn () => PublicCatalog::flushAfterCommit());
         }
@@ -124,6 +126,8 @@ class AppServiceProvider extends ServiceProvider
             'amenity' => Amenity::class,
             'cancellation_policy' => CancellationPolicy::class,
             'captain' => Captain::class,
+            'captain_trip_offer' => CaptainTripOffer::class,
+            'captain_unavailability' => CaptainUnavailability::class,
             'setting' => Setting::class,
             'booking' => Booking::class,
             'promo_code' => PromoCode::class,
@@ -180,6 +184,13 @@ class AppServiceProvider extends ServiceProvider
         // Guests' problem reports (7.4): sending one (with photos), and the owner's response.
         RateLimiter::for('complaints', fn (Request $request) => Limit::perMinute(5)->by($perVisitor($request)));
         RateLimiter::for('complaint-response', fn (Request $request) => Limit::perMinute(10)->by($perVisitor($request)));
+
+        // Captains (8.1–8.2): applying (with a license file), accepting an invite (per IP: the link is public until
+        // used), saving the profile / days off, and answering offers / giving trips back.
+        RateLimiter::for('captain-apply', fn (Request $request) => Limit::perHour(5)->by($perVisitor($request)));
+        RateLimiter::for('captain-invite', fn (Request $request) => Limit::perMinute(10)->by('ip:'.$request->ip()));
+        RateLimiter::for('captain', fn (Request $request) => Limit::perMinute(30)->by($perVisitor($request)));
+        RateLimiter::for('captain-offers', fn (Request $request) => Limit::perMinute(20)->by($perVisitor($request)));
 
         // Files: uploads (listing photos, documents, complaint photos — Phases 3.4, 6, 7) and opening a private file.
         RateLimiter::for('uploads', fn (Request $request) => Limit::perMinute(30)->by($perVisitor($request)));
