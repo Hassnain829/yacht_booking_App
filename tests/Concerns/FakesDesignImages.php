@@ -18,10 +18,11 @@ trait FakesDesignImages
         $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($root)); // first, so a failure below still cleans up
         File::ensureDirectoryExists($root.'/images');
 
-        foreach (File::files(public_path('images')) as $design) {
+        foreach (File::allFiles(public_path('images')) as $design) { // sub-folders too (images/site, 10.A)
             $image = imagecreatetruecolor(1700, 24);
             imagefill($image, 0, 0, (int) imagecolorallocate($image, 20, 40, 80));
-            $target = $root.'/images/'.$design->getFilename();
+            $target = $root.'/images/'.str_replace('\\', '/', $design->getRelativePathname());
+            File::ensureDirectoryExists(dirname($target));
 
             match (strtolower($design->getExtension())) {
                 'png' => imagepng($image, $target),

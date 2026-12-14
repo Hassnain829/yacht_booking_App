@@ -422,6 +422,59 @@
         color: var(--color-navy-950);
     }
 
+    /* 10.A: Experiences page chapters — the sticky photo on lg+ crossfades (with a slow zoom) to the chapter being
+       read; its rail shows where you are; the chapter number fills in brass and, once experiences.js runs (.exp-live, lg+),
+       the others dim. */
+    .exp-stage-img {
+        opacity: 0;
+        transform: scale(1.06);
+        transition:
+            opacity 0.8s ease,
+            transform 6s ease-out;
+    }
+    .exp-stage-img.is-on {
+        opacity: 1;
+        transform: scale(1);
+    }
+    .exp-dot {
+        display: block;
+        width: 4px;
+        height: 22px;
+        border-radius: 9999px;
+        background: rgb(255 255 255 / 0.35);
+        transition:
+            height 0.4s ease,
+            background-color 0.4s ease;
+    }
+    .exp-dot:hover {
+        background: rgb(255 255 255 / 0.7);
+    }
+    .exp-dot.is-on {
+        height: 44px;
+        background: var(--color-brass-400);
+    }
+    .exp-dot[hidden] {
+        display: none;
+    }
+    .exp-num {
+        color: transparent;
+        -webkit-text-stroke: 1.5px var(--color-navy-200);
+        transition: color 0.5s ease;
+    }
+    .exp-chapter.is-active .exp-num {
+        color: var(--color-brass-400);
+        -webkit-text-stroke: 1.5px var(--color-brass-400);
+    }
+    @media (min-width: 64rem) {
+        .exp-live .exp-chapter {
+            opacity: 0.38;
+            transition: opacity 0.6s ease;
+        }
+        .exp-live .exp-chapter.is-active {
+            opacity: 1;
+        }
+    }
+
     /* Hero video: subtle zoom */
     .hero-video {
         animation: hero-zoom 24s ease-in-out infinite alternate;

@@ -18,6 +18,7 @@ use App\Models\Setting;
 use Database\Seeders\CatalogSeeder;
 use Database\Seeders\ChicagoHarborsSeeder;
 use Database\Seeders\DemoFleetSeeder;
+use Database\Seeders\ExperiencePhotosSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -147,5 +148,23 @@ class SeedersTest extends TestCase
         $this->assertSame(5, Boat::query()->count(), 'a deleted boat stays deleted');
         $this->assertFalse(Boat::query()->where('slug', 'azure')->value('booking_enabled'));
         $this->assertSame($counts, [Amenity::count(), Media::count(), Addon::count()], 'nothing duplicated');
+    }
+
+    public function test_the_experience_photos_seeder_swaps_in_the_new_photos_and_deletes_the_old_files(): void
+    {
+        $this->runSeeders(CatalogSeeder::class);
+        $before = Experience::withTrashed()->pluck('image_path', 'slug');
+        Experience::query()->where('slug', 'corporate')->sole()->delete(); // the Trash counts too
+
+        $this->runSeeders(ExperiencePhotosSeeder::class);
+
+        $after = Experience::withTrashed()->pluck('image_path', 'slug');
+        $this->assertCount(count(config('demo.experiences')), $after);
+        foreach ($after as $slug => $path) {
+            $this->assertNotSame($before[$slug], $path, $slug);
+            $this->assertMatchesRegularExpression('#^experiences/'.self::STORED_IMAGE.'$#', $path);
+            Storage::disk('public')->assertExists($path);
+            Storage::disk('public')->assertMissing($before[$slug]);
+        }
     }
 }
