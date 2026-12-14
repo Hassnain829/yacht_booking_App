@@ -72,6 +72,8 @@
                         </fieldset>
 
                         <x-form.checkbox name="confirm" required>I confirm my license details are true, and that I'll keep my license valid while I captain with Chicago Yacht Booking.</x-form.checkbox>
+                        <x-turnstile />
+                        @error('turnstile')<p class="text-sm font-semibold text-red-600" role="alert" data-field-error>{{ $message }}</p>@enderror
                         <x-button type="submit" variant="dark" size="xl" class="w-full sm:w-auto">Send my application</x-button>
                     </form>
                 @endif

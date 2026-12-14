@@ -13,6 +13,7 @@ use App\Models\CancellationPolicy;
 use App\Models\Captain;
 use App\Models\CaptainTripOffer;
 use App\Models\CaptainUnavailability;
+use App\Models\ContactMessage;
 use App\Models\Experience;
 use App\Models\Harbor;
 use App\Models\Media;
@@ -127,6 +128,7 @@ class AppServiceProvider extends ServiceProvider
             'cancellation_policy' => CancellationPolicy::class,
             'captain' => Captain::class,
             'captain_trip_offer' => CaptainTripOffer::class,
+            'contact_message' => ContactMessage::class,
             'captain_unavailability' => CaptainUnavailability::class,
             'setting' => Setting::class,
             'booking' => Booking::class,
@@ -206,6 +208,10 @@ class AppServiceProvider extends ServiceProvider
         // Admin screens (3.4): saving forms, and the sensitive actions that take a reason + the password
         // (Trash / restore / delete permanently, settings) — a low limit also stops password guessing there.
         RateLimiter::for('admin', fn (Request $request) => Limit::perMinute(60)->by($perVisitor($request)));
+        // Phase 9: the public forms — per visitor, and the contact form per email too.
+        RateLimiter::for('contact', fn (Request $request) => [Limit::perHour(5)->by('contact-ip:'.$request->ip()), Limit::perDay(10)->by('contact-email:'.mb_strtolower((string) $request->input('email')))]);
+        RateLimiter::for('newsletter', fn (Request $request) => Limit::perHour(5)->by('newsletter:'.$request->ip()));
+        RateLimiter::for('newsletter-links', fn (Request $request) => Limit::perMinute(20)->by('newsletter-links:'.$request->ip()));
         RateLimiter::for('admin-sensitive', fn (Request $request) => Limit::perMinute(10)->by($perVisitor($request)));
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Captain\Concerns\LicenseRules;
+use App\Http\Requests\Concerns\ChecksBots;
 use App\Rules\SafeUpload;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
@@ -13,7 +14,7 @@ use Illuminate\Validation\Validator;
  */
 class CaptainApplicationRequest extends FormRequest
 {
-    use LicenseRules;
+    use ChecksBots, LicenseRules;
 
     public function authorize(): bool
     {
@@ -38,7 +39,7 @@ class CaptainApplicationRequest extends FormRequest
     /** @return list<callable(Validator): void> */
     public function after(): array
     {
-        return [fn (Validator $validator) => $this->checkSixPack($validator)];
+        return [fn (Validator $validator) => $this->checkSixPack($validator), $this->turnstileCheck()]; // Turnstile when on (D32)
     }
 
     /** @return array<string, string> */

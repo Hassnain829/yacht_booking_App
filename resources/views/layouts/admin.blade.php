@@ -5,7 +5,7 @@
 --}}
 @php
     $me = auth()->user(); // the signed-in admin (the admin area requires login)
-    $counts = collect($actions ?? app(\App\Support\Admin\AdminSummary::class)->actions())->mapWithKeys(fn ($a) => [$a[1] => $a[2]]); // real since 7.6 (the inbox: Phase 9)
+    $counts = collect($actions ?? app(\App\Support\Admin\AdminSummary::class)->actions())->mapWithKeys(fn ($a) => [$a[1] => $a[2]]); // real (the inbox since 9.1)
     $refundsToApprove = \App\Models\Refund::query()->awaitingApproval()->count(); // real since 5.4 (D23)
     $openDisputes = \App\Models\Dispute::query()->whereNotIn('status', \App\Models\Dispute::CLOSED)->count(); // real since 5.5
     $groups = [

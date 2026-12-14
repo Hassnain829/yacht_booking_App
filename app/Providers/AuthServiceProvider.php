@@ -38,6 +38,7 @@ class AuthServiceProvider extends ServiceProvider
         'manage-users' => ['admin'],
         'manage-settings' => ['admin'],
         'view-audit-log' => ['admin'],
+        'manage-inbox' => ['admin'],     // contact messages and newsletter subscribers (9.1–9.2)
     ];
 
     public function boot(): void

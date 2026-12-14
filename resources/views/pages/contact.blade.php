@@ -6,7 +6,7 @@
 
 @php
     $business = config('site.business');
-    $guestOptions = ['2-6' => '2–6 guests', '7-13' => '7–13 guests', '14-49' => '14–49 guests', '50-80' => '50–80 guests', '80+' => '80+ (multi-yacht)'];
+    $guestOptions = App\Services\ContactService::GUEST_RANGES;
 @endphp
 
 @section('content')
@@ -36,9 +36,9 @@
                         </div>
                     </div>
 
-                    {{-- Phase 1: UI + client-side checks only (resources/js/pages/contact.js).
-                         Phase 9: POST /contact → ContactRequest (validation, honeypot, Turnstile, throttle) → store + emails. --}}
-                    <form id="contact-form" action="{{ route('contact') }}" method="post" novalidate>
+                    {{-- 9.1: POST /contact → ContactRequest (validation, honeypot, Turnstile when on, throttle) → ContactService
+                         (stored, the business emailed, an auto-reply). resources/js/pages/contact.js sends it. --}}
+                    <form id="contact-form" action="{{ route('contact.store') }}" method="post" novalidate>
                         @csrf
                         <h2 class="font-display text-3xl text-navy-950">Send us a message</h2>
                         <p class="mt-2 text-sm text-navy-500">Fields marked * are required.</p>
@@ -53,6 +53,7 @@
                         </div>
                         {{-- Honeypot: humans never see or fill this field. --}}
                         <div class="hidden" aria-hidden="true"><label for="f-website">Website</label><input id="f-website" type="text" name="website" tabindex="-1" autocomplete="off"></div>
+                        <x-turnstile class="mt-6" />
                         <x-button type="submit" variant="dark" size="xl" icon="send" class="mt-8 w-full sm:w-auto"><span class="btn-label">Send message</span></x-button>
                     </form>
                 </div>

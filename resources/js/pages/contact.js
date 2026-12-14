@@ -1,11 +1,11 @@
 import { toast } from '../lib/toast.js';
+import { http, HttpError } from '../lib/http.js';
 import { setFieldError } from '../ui/field-errors.js';
 
 /**
- * Contact form: friendly client-side checks (the server validates again — this is only UX).
- *
- * PHASE 1 DEMO: a valid form shows the success panel without sending anything.
- * Phase 9 replaces submitDemo() with http.post('/contact', …) + the server's 422 errors.
+ * Contact form (PLAN 9.1): friendly checks first (the server validates again), then POST /contact — stored, the
+ * business emailed and the sender sent an auto-reply. The server's 422 errors go next to their fields; a bot (the
+ * honeypot) hears the same "sent" answer from the server. Turnstile's field is sent when the widget is on.
  */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MESSAGES = {
@@ -44,8 +44,7 @@ export default function contact() {
             required()[results.indexOf(false)].focus();
             return;
         }
-        if (form.elements.website.value) return; // honeypot filled: silently ignore (bots)
-        submitDemo(form, success);
+        send(form, success);
     });
 
     document.getElementById('cs-again')?.addEventListener('click', () => {
@@ -55,18 +54,45 @@ export default function contact() {
     });
 }
 
-function submitDemo(form, success) {
+async function send(form, success) {
     const button = form.querySelector('button[type="submit"]');
     const label = button.querySelector('.btn-label');
+    if (button.disabled) return;
     button.disabled = true;
     label.textContent = 'Sending…';
-    setTimeout(() => {
-        document.getElementById('cs-name').textContent = form.elements.name.value.trim().split(/\s+/)[0];
+    const F = form.elements;
+    try {
+        await http.post(form.action, {
+            name: F.name.value.trim(),
+            email: F.email.value.trim(),
+            phone: F.phone.value.trim() || null,
+            date: F.date.value || null,
+            guests: F.guests.value || null,
+            experience: F.experience.value || null,
+            message: F.message.value.trim(),
+            website: F.website.value,
+            'cf-turnstile-response': F['cf-turnstile-response']?.value ?? null,
+        });
+        document.getElementById('cs-name').textContent = F.name.value.trim().split(/\s+/)[0];
         form.classList.add('hidden');
         success.classList.remove('hidden');
         success.focus();
+        form.reset();
+    } catch (error) {
+        let shown = false;
+        if (error instanceof HttpError && error.isValidation) {
+            for (const [name, messages] of Object.entries(error.errors)) {
+                if (F[name] instanceof HTMLElement) {
+                    setFieldError(F[name], messages[0]);
+                    shown = true;
+                }
+            }
+        }
+        toast(shown ? 'Please fix the highlighted fields' : error instanceof HttpError ? (Object.values(error.errors)[0]?.[0] ?? error.message) : 'Something went wrong. Please try again.', 'error');
+    } finally {
         button.disabled = false;
         label.textContent = 'Send message';
-        form.reset();
-    }, 900);
+        const widget = form.querySelector('.cf-turnstile');
+        if (widget) window.turnstile?.reset?.(widget);
+    }
 }

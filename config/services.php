@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    // Cloudflare Turnstile (Phase 9, D32): the bot check on public forms. On only when both keys are set (production);
+    // without them the forms rely on the honeypot + rate limits. Cloudflare's test keys work on localhost.
+    'turnstile' => [
+        'site_key' => env('TURNSTILE_SITE_KEY'),
+        'secret_key' => env('TURNSTILE_SECRET_KEY'),
+    ],
+
 ];

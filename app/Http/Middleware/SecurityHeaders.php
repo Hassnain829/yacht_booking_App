@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Turnstile;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
@@ -70,6 +71,12 @@ class SecurityHeaders
             array_push($frames, 'https://js.stripe.com', 'https://hooks.stripe.com');
             $connect[] = 'https://api.stripe.com';
             $images[] = 'https://*.stripe.com';
+        }
+
+        if (app(Turnstile::class)->enabled()) { // Phase 9: Cloudflare's bot check on the public forms
+            $scripts[] = 'https://challenges.cloudflare.com';
+            $frames[] = 'https://challenges.cloudflare.com';
+            $connect[] = 'https://challenges.cloudflare.com';
         }
 
         $directives = [

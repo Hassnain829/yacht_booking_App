@@ -31,13 +31,15 @@
             <div class="lg:col-span-4">
                 <x-logo size="lg" />
                 <p class="mt-6 max-w-sm text-sm leading-relaxed text-white/60">{{ $business['tagline'] }}</p>
-                {{-- Phase 1: demo only (resources/js/ui/newsletter.js). Phase 9 posts to the newsletter endpoint. --}}
-                <form data-newsletter class="mt-8 flex max-w-sm overflow-hidden rounded-full bg-white/10 p-1.5 ring-1 ring-white/10 focus-within:ring-brass-400" novalidate>
+                {{-- The newsletter (9.2, resources/js/ui/newsletter.js): double opt-in; honeypot + Turnstile when on. --}}
+                <form data-newsletter="{{ route('newsletter.store') }}" class="mt-8 flex max-w-sm overflow-hidden rounded-full bg-white/10 p-1.5 ring-1 ring-white/10 focus-within:ring-brass-400" novalidate>
                     <label for="nl-email" class="sr-only">Email address</label>
                     <input id="nl-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="Your email for deals"
                            class="min-w-0 flex-1 bg-transparent px-4 text-sm text-white placeholder:text-white/40 focus:outline-hidden">
                     <button type="submit" class="rounded-full bg-brass-400 px-5 py-2.5 text-sm font-bold text-navy-950 hover:bg-brass-300">Subscribe</button>
+                    <div class="hidden" aria-hidden="true"><label for="nl-website">Website</label><input id="nl-website" type="text" name="website" tabindex="-1" autocomplete="off"></div>
                 </form>
+                <x-turnstile class="mt-3" data-theme="dark" />
             </div>
 
             <div class="grid grid-cols-2 gap-10 sm:grid-cols-3 lg:col-span-8">

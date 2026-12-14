@@ -22,10 +22,10 @@ use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\ExperienceController as AdminExperienceController;
 use App\Http\Controllers\Admin\FinanceController as AdminFinanceController;
 use App\Http\Controllers\Admin\HarborController as AdminHarborController;
+use App\Http\Controllers\Admin\InboxController as AdminInboxController;
 use App\Http\Controllers\Admin\ListingReviewController as AdminListingReviewController;
 use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Admin\PayoutController as AdminPayoutController;
-use App\Http\Controllers\Admin\PeopleController as AdminPeopleController;
 use App\Http\Controllers\Admin\PromoCodeController as AdminPromoCodeController;
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
@@ -42,10 +42,12 @@ use App\Http\Controllers\Captain\TripController as CaptainTripController;
 use App\Http\Controllers\CaptainApplicationController;
 use App\Http\Controllers\CaptainInviteController;
 use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\ContactController;
 use App\Http\Controllers\ExperienceController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ListingController;
+use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\Owner\BoatController as OwnerBoatController;
 use App\Http\Controllers\Owner\BookingController as OwnerBookingController;
 use App\Http\Controllers\Owner\CalendarController as OwnerCalendarController;
@@ -84,6 +86,17 @@ Route::get('/experiences', [ExperienceController::class, 'index'])->name('experi
 Route::get('/pricing', [PageController::class, 'pricing'])->name('pricing');
 Route::get('/about', [PageController::class, 'about'])->name('about');
 Route::get('/contact', [PageController::class, 'contact'])->name('contact');
+// Phase 9.1–9.2: the contact form and the newsletter (rate-limited, honeypot, Turnstile when on). The newsletter's
+// emailed links are signed: the link opens a page, its button posts to the same signed URL.
+Route::post('/contact', [ContactController::class, 'store'])->middleware('throttle:contact')->name('contact.store');
+Route::post('/newsletter', [NewsletterController::class, 'store'])->middleware('throttle:newsletter')->name('newsletter.store');
+Route::controller(NewsletterController::class)->prefix('newsletter/{subscriber}')->name('newsletter.')
+    ->where(['subscriber' => '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}'])->middleware(['signed', 'throttle:newsletter-links'])->group(function () {
+        Route::get('/confirm', 'showConfirm')->name('confirm');
+        Route::post('/confirm', 'confirm')->name('confirm.store');
+        Route::get('/unsubscribe', 'showUnsubscribe')->name('unsubscribe');
+        Route::post('/unsubscribe', 'unsubscribe')->name('unsubscribe.store');
+    });
 
 // Search engines (3.6): the sitemap follows the live catalog; robots.txt blocks everything outside production.
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
@@ -267,7 +280,6 @@ Route::get('/files/{media:uuid}', FileController::class)->whereUuid('media')
 // admin's choice (Settings → Security; user decision 2026-11-22), so no `2fa` here.
 // Saving forms: `throttle:admin`. Sensitive actions (Trash / restore / delete permanently, settings, account
 // status): a reason + the password in the dialog (SensitiveActionRequest), `throttle:admin-sensitive`, audit log.
-// The inbox still shows demo data until Phase 9.
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified', 'can:access-admin', 'admin.idle'])->group(function () {
     /**
      * The standard admin record routes (PLAN 3.4): list, add, edit, Trash, restore, delete permanently.
@@ -382,7 +394,14 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
         Route::post('/{user}/status', 'status')->middleware('throttle:admin-sensitive')->name('status');
         Route::post('/{user}/two-factor-reset', 'resetTwoFactor')->middleware('throttle:admin-sensitive')->name('two-factor');
     });
-    Route::get('/inbox', [AdminPeopleController::class, 'inbox'])->name('inbox.index');
+    // Inbox (9.1–9.2): contact messages (reply by email, spam / close) and newsletter subscribers (CSV).
+    Route::controller(AdminInboxController::class)->prefix('inbox')->name('inbox.')->where(['message' => $ulid])->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/subscribers.csv', 'exportSubscribers')->middleware('throttle:files')->name('subscribers.export');
+        Route::get('/{message}', 'show')->name('show');
+        Route::post('/{message}/reply', 'reply')->middleware(['throttle:admin', 'idempotent'])->name('reply');
+        Route::post('/{message}/status', 'status')->middleware('throttle:admin')->name('status');
+    });
     // Payouts (7.5–7.6): owners' withdrawals — approve (Stripe transfer or a bank transfer the admin made, D26), hold,
     // reject, send again — pausing an owner's payouts, adjustments, the owners' ledgers and CSV exports. Sensitive.
     Route::controller(AdminPayoutController::class)->prefix('payouts')->name('payouts.')->where(['payout' => $ulid, 'owner' => $ulid])->group(function () {

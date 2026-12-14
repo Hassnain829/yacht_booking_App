@@ -6,6 +6,7 @@ use App\Enums\BoatStatus;
 use App\Enums\BookingStatus;
 use App\Enums\CaptainApplicationStatus;
 use App\Enums\ComplaintStatus;
+use App\Enums\ContactStatus;
 use App\Enums\LedgerEntryStatus;
 use App\Enums\LedgerEntryType;
 use App\Enums\PaymentIntentStatus;
@@ -14,11 +15,11 @@ use App\Models\Boat;
 use App\Models\Booking;
 use App\Models\BookingComplaint;
 use App\Models\Captain;
+use App\Models\ContactMessage;
 use App\Models\LedgerEntry;
 use App\Models\Payment;
 use App\Models\Payout;
 use App\Models\Refund;
-use App\Support\Demo\DemoAdmin;
 use Carbon\CarbonImmutable;
 
 /**
@@ -27,8 +28,6 @@ use Carbon\CarbonImmutable;
  */
 final class AdminSummary
 {
-    public function __construct(private DemoAdmin $demo) {}
-
     /**
      * @return list<array{0: string, 1: string, 2: int, 3: string}> [icon, label, count, url]
      */
@@ -44,7 +43,7 @@ final class AdminSummary
             ['id-card', 'Captain applications', Captain::query()->where('application_status', CaptainApplicationStatus::Pending)->whereNotNull('user_id')->count(), route('admin.captains.index', ['status' => 'applications'])],
             ['file-badge', 'License changes to review', Captain::query()->whereNotNull('license_changes_at')->count(), route('admin.captains.index')],
             ['undo-2', 'Refunds to approve', Refund::query()->awaitingApproval()->count(), route('admin.payments.index', ['tab' => 'refunds'])],
-            ['mail', 'New messages', $this->demo->messages()->where('status', 'new')->count(), route('admin.inbox.index')], // demo until Phase 9
+            ['mail', 'New messages', ContactMessage::query()->where('status', ContactStatus::New)->count(), route('admin.inbox.index')],
         ];
     }
 

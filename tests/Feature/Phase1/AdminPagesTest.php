@@ -10,7 +10,7 @@ use Tests\TestCase;
 
 /**
  * Phase 1.7 — admin UI kit, shell and screens. Since 3.4 the fleet, catalog, captains, users, settings and
- * audit screens are real (their own tests in Phase3/); listing reviews are real since 6.4 (Phase6/); inbox and finance stay demo.
+ * audit screens are real (their own tests in Phase3/); listing reviews are real since 6.4 (Phase6/); finance is real (Phase7/); the inbox since 9.1 (Phase9/).
  * Phase 2 adds: guest → login, customer/owner → 403 (2FA is the admin's choice: Settings → Security),
  * sensitive actions → password.confirm.
  */
@@ -43,7 +43,7 @@ class AdminPagesTest extends TestCase
             'captains' => ['/admin/captains', 'Captains', 'Add a captain'],
             'add captain' => ['/admin/captains/create', 'Captains', 'Passengers allowed'],
             'users' => ['/admin/users', 'Users', 'Everyone'],
-            'inbox' => ['/admin/inbox', 'Inbox', 'Company outing for 35 people'],
+            'inbox' => ['/admin/inbox', 'Inbox', 'No messages here.'], // real since 9.1 (Phase9/InboxTest)
             'payouts' => ['/admin/payouts', 'Payouts', 'No withdrawals waiting'],
             'payments' => ['/admin/payments', 'Payments', 'Card payments, refunds and disputes'],
             'complaints' => ['/admin/complaints', 'Complaints', 'No open complaints'], // real since 7.4: Phase7/ComplaintTest

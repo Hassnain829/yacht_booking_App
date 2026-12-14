@@ -139,6 +139,10 @@ import {
     ReceiptText,
     TimerOff,
     ClockPlus,
+    MailOpen,
+    Ban,
+    RotateCcw,
+    MailX,
 } from 'lucide';
 
 /*
@@ -162,6 +166,10 @@ const Youtube = [
 ];
 
 export const icons = {
+    MailOpen,
+    Ban,
+    RotateCcw,
+    MailX,
     ClockPlus,
     AlarmClock,
     BellRing,
