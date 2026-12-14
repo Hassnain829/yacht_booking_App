@@ -9,6 +9,7 @@ use App\Models\Booking;
 use App\Models\Payment;
 use App\Notifications\BookingConfirmed;
 use App\Notifications\NewBookingReceived;
+use App\Notifications\OwnerBookingNotice;
 use App\Services\AvailabilityService;
 use App\Services\BookingService;
 use App\Services\LedgerService;
@@ -140,6 +141,7 @@ class ConfirmPaidBooking
             if ($business !== '') {
                 Notification::route('mail', $business)->notify(new NewBookingReceived($booking));
             }
+            $booking->loadMissing('boat.owner')->boat?->owner?->notify(new OwnerBookingNotice($booking, OwnerBookingNotice::BOOKED)); // 9.3
         });
     }
 }

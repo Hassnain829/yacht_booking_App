@@ -20,10 +20,12 @@ use App\Http\Controllers\Admin\CaptainPayController as AdminCaptainPayController
 use App\Http\Controllers\Admin\ComplaintController as AdminComplaintController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\ExperienceController as AdminExperienceController;
+use App\Http\Controllers\Admin\FailedJobController as AdminFailedJobController;
 use App\Http\Controllers\Admin\FinanceController as AdminFinanceController;
 use App\Http\Controllers\Admin\HarborController as AdminHarborController;
 use App\Http\Controllers\Admin\InboxController as AdminInboxController;
 use App\Http\Controllers\Admin\ListingReviewController as AdminListingReviewController;
+use App\Http\Controllers\Admin\NotificationController as AdminNotificationController;
 use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Admin\PayoutController as AdminPayoutController;
 use App\Http\Controllers\Admin\PromoCodeController as AdminPromoCodeController;
@@ -55,6 +57,7 @@ use App\Http\Controllers\Owner\ComplaintController as OwnerComplaintController;
 use App\Http\Controllers\Owner\DashboardController as OwnerDashboardController;
 use App\Http\Controllers\Owner\EarningsController as OwnerEarningsController;
 use App\Http\Controllers\Owner\ManageBoatController as OwnerManageBoatController;
+use App\Http\Controllers\Owner\NotificationController as OwnerNotificationController;
 use App\Http\Controllers\Owner\PayoutController as OwnerPayoutController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\SeoController;
@@ -165,6 +168,8 @@ Route::middleware(['auth', 'active', 'verified', 'can:list-boats'])->prefix('lis
 });
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'active', 'verified', 'can:access-owner-area'])->group(function () {
     Route::get('/', OwnerDashboardController::class)->name('dashboard');
+    Route::get('/notifications', [OwnerNotificationController::class, 'index'])->name('notifications'); // the bell (9.3)
+    Route::post('/notifications/read', [OwnerNotificationController::class, 'read'])->middleware('throttle:listing')->name('notifications.read');
     Route::get('/boats', [OwnerBoatController::class, 'index'])->name('boats.index');
     // Manage a boat (6.5): the owner's own live boat (BoatPolicy::manageListing, else 404). Prices wait for the team.
     Route::controller(OwnerManageBoatController::class)->prefix('boats/{boat}')->name('boats.')->where(['boat' => '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}'])->group(function () {
@@ -310,6 +315,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
         Route::get('/receipt', 'receipt')->middleware('throttle:files')->name('receipt');
         Route::put('/notes', 'notes')->middleware('throttle:admin')->name('notes');
         Route::post('/status', 'status')->middleware('throttle:admin-sensitive')->name('status');
+        Route::post('/resend-confirmation', 'resendConfirmation')->middleware('throttle:admin')->name('resend'); // 9.3
     });
     // A booking's captain (8.2): request captains (offers), withdraw them, assign directly, resend, remove (sensitive).
     Route::controller(AdminBookingCaptainController::class)->prefix('bookings/{booking:reference}/captain')->name('bookings.captain.')->where(['booking' => 'CYB-[A-Z0-9]{6}'])->group(function () {
@@ -394,6 +400,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
         Route::post('/{user}/status', 'status')->middleware('throttle:admin-sensitive')->name('status');
         Route::post('/{user}/two-factor-reset', 'resetTwoFactor')->middleware('throttle:admin-sensitive')->name('two-factor');
     });
+    Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('notifications'); // the bell (9.3)
+    Route::post('/notifications/read', [AdminNotificationController::class, 'read'])->middleware('throttle:admin')->name('notifications.read');
     // Inbox (9.1–9.2): contact messages (reply by email, spam / close) and newsletter subscribers (CSV).
     Route::controller(AdminInboxController::class)->prefix('inbox')->name('inbox.')->where(['message' => $ulid])->group(function () {
         Route::get('/', 'index')->name('index');
@@ -429,6 +437,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
     Route::get('/settings', [AdminSettingsController::class, 'show'])->name('settings');
     Route::put('/settings', [AdminSettingsController::class, 'update'])->middleware('throttle:admin-sensitive')->name('settings.update');
     Route::get('/audit-log', [AdminAuditLogController::class, 'index'])->name('audit.index');
+    // Failed jobs (9.3): retry / delete queued work that failed after its tries.
+    Route::controller(AdminFailedJobController::class)->prefix('failed-jobs')->name('failed-jobs.')->whereUuid('uuid')->middleware('throttle:admin')->group(function () {
+        Route::get('/', 'index')->withoutMiddleware('throttle:admin')->name('index');
+        Route::post('/{uuid}/retry', 'retry')->name('retry');
+        Route::delete('/{uuid}', 'destroy')->name('destroy');
+    });
 });
 
 // Legal pages (Phase 10: editable in the admin CMS).

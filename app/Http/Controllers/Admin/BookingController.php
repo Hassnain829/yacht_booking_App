@@ -12,6 +12,8 @@ use App\Http\Requests\Admin\BookingNotesRequest;
 use App\Http\Requests\Admin\BookingStatusRequest;
 use App\Models\Booking;
 use App\Models\Refund;
+use App\Notifications\BookingConfirmed;
+use App\Services\AuditService;
 use App\Services\BookingService;
 use App\Services\CancellationPolicyService;
 use App\Services\CaptainEligibility;
@@ -23,6 +25,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\View\View;
 
 /**
@@ -159,6 +162,17 @@ class BookingController extends Controller
         $bookings->updateNotes($booking, $request->notes(), $request->user());
 
         return redirect()->route('admin.bookings.show', $booking->reference)->with('status', 'Notes saved.');
+    }
+
+    /** 9.3: the guest's confirmation email (with the .ics) sent again to the booking's contact email; audit-logged. */
+    public function resendConfirmation(Request $request, Booking $booking, AuditService $audit): RedirectResponse
+    {
+        Gate::authorize('manage-bookings');
+        abort_unless(in_array($booking->status, [BookingStatus::Confirmed, BookingStatus::Completed], true) && filled($booking->contact_email), 404);
+        Notification::route('mail', [$booking->contact_email => trim($booking->contact_first_name.' '.$booking->contact_last_name)])->notify(new BookingConfirmed($booking));
+        $audit->record('booking.confirmation_resent', $booking, [], ['to' => $booking->contact_email], actor: $request->user());
+
+        return redirect()->route('admin.bookings.show', $booking->reference)->with('status', 'The confirmation email was sent again to '.$booking->contact_email.'.');
     }
 
     public function status(BookingStatusRequest $request, Booking $booking, BookingService $bookings): RedirectResponse

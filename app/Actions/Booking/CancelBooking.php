@@ -8,6 +8,7 @@ use App\Models\Booking;
 use App\Models\Refund;
 use App\Models\User;
 use App\Notifications\GuestCancelledTrip;
+use App\Notifications\OwnerBookingNotice;
 use App\Notifications\TripCancelled;
 use App\Services\AuditService;
 use App\Services\BookingService;
@@ -72,6 +73,7 @@ class CancelBooking
         $this->refunds->notifyGuest($booking, new TripCancelled($booking, $refund, byGuest: true));
         $this->refunds->notifyBusiness(new GuestCancelledTrip($booking, $refund));
         $this->captains->bookingCancelled($booking); // 8.3: offers withdrawn, the captain told
+        $this->tellOwner($booking);
 
         return [$booking, $refund];
     }
@@ -121,7 +123,14 @@ class CancelBooking
         }
         $this->refunds->notifyGuest($booking, new TripCancelled($booking, $refund, byGuest: false));
         $this->captains->bookingCancelled($booking); // 8.3: offers withdrawn, the captain told
+        $this->tellOwner($booking);
 
         return [$booking, $refund];
+    }
+
+    /** 9.3: the boat's owner hears the trip was cancelled (owner boats only). */
+    private function tellOwner(Booking $booking): void
+    {
+        $booking->loadMissing('boat.owner')->boat?->owner?->notify(new OwnerBookingNotice($booking, OwnerBookingNotice::CANCELLED));
     }
 }

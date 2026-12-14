@@ -41,6 +41,7 @@
         'System' => [
             ['settings', 'settings', 'Settings', route('admin.settings'), null],
             ['audit', 'scroll-text', 'Audit log', route('admin.audit.index'), null],
+            ['failed-jobs', 'triangle-alert', 'Failed jobs', route('admin.failed-jobs.index'), \Illuminate\Support\Facades\DB::table('failed_jobs')->count() ?: null],
         ],
     ];
     $title = ($title ?? 'Admin').' · Admin';
@@ -94,7 +95,11 @@
                 <input id="admin-search" name="q" type="search" maxlength="60" value="{{ is_string(request('q')) ? request('q') : '' }}" placeholder="Search bookings by reference or guest…" class="w-full rounded-xl border border-navy-200 bg-white py-2.5 pl-10 pr-4 text-sm focus:border-navy-950 focus:outline-hidden focus:ring-4 focus:ring-navy-100">
             </form>
             <div class="ml-auto flex items-center gap-2 md:gap-3">
-                <button type="button" data-soon class="relative grid h-10 w-10 place-items-center rounded-xl ring-1 ring-navy-100 hover:bg-navy-50" aria-label="Notifications"><i data-lucide="bell" class="h-5 w-5 text-navy-600"></i><span class="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500"></span></button>
+                @php
+                    $bellUnread = auth()->user()?->unreadNotifications()->count() ?? 0;
+                @endphp
+                {{-- The bell (9.3): team alerts, mirrored from the business emails (MirrorEmailToBell). --}}
+                <a href="{{ route('admin.notifications') }}" class="relative grid h-10 w-10 place-items-center rounded-xl ring-1 ring-navy-100 hover:bg-navy-50" aria-label="Notifications{{ $bellUnread ? ' ('.$bellUnread.' unread)' : '' }}"><i data-lucide="bell" class="h-5 w-5 text-navy-600"></i>@if ($bellUnread)<span class="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold text-white">{{ $bellUnread > 99 ? '99+' : $bellUnread }}</span>@endif</a>
                 <div class="flex items-center gap-2.5">
                     <span class="grid h-10 w-10 place-items-center rounded-full bg-navy-950 text-sm font-bold text-brass-300">{{ $me->initials }}</span>
                     <span class="hidden text-sm leading-tight md:block"><span class="block font-bold text-navy-950">{{ $me->name }}</span><span class="text-xs text-navy-400">Administrator</span></span>

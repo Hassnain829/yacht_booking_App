@@ -249,6 +249,13 @@
                 @if ($booking->amount_paid_cents > 0)
                     <a href="{{ route('admin.bookings.receipt', $booking->reference) }}" class="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-brass-600 hover:text-brass-700"><i data-lucide="file-text" class="h-4 w-4"></i>Receipt (PDF)</a>
                 @endif
+                @if (in_array($booking->status, [App\Enums\BookingStatus::Confirmed, App\Enums\BookingStatus::Completed], true) && $booking->contact_email)
+                    {{-- 9.3: the guest's confirmation email (with the .ics) again, e.g. when they can't find it --}}
+                    <form method="POST" action="{{ route('admin.bookings.resend', $booking->reference) }}" class="mt-3">
+                        @csrf
+                        <button type="submit" class="inline-flex items-center gap-1.5 text-sm font-bold text-brass-600 hover:text-brass-700"><i data-lucide="send" class="h-4 w-4"></i>Resend confirmation email</button>
+                    </form>
+                @endif
                 @if ($money['card_fee'] > 0)
                     <p class="mt-4 text-xs text-navy-400">Card processing fee: {{ money($money['card_fee'], 'always') }}{{ $booking->payments->contains(fn ($p) => $p->fee_cents === null && $p->status === App\Enums\PaymentIntentStatus::Succeeded) ? ' (estimated)' : '' }}. Stripe keeps it on a refund; it is kept back from the guest's refund once (D23).</p>
                 @endif

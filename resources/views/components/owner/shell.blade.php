@@ -11,6 +11,10 @@
 @props(['active', 'heading', 'intro' => null])
 
 @php
+    $unread = auth()->user()?->unreadNotifications()->count() ?? 0;
+@endphp
+
+@php
     $items = [
         'dashboard' => ['Dashboard', route('owner.dashboard')],
         'boats' => ['My boats', route('owner.boats.index')],
@@ -43,7 +47,20 @@
                 <p class="mt-3 max-w-2xl text-sm leading-relaxed text-navy-500">{{ $intro }}</p>
             @endif
         </div>
-        {{ $actions ?? '' }}
+        <div class="flex flex-wrap items-center gap-3">
+            {{ $actions ?? '' }}
+            {{-- The bell (9.3): the owner's emails, mirrored (MirrorEmailToBell). --}}
+            <a href="{{ route('owner.notifications') }}" @class([
+                'relative grid h-11 w-11 shrink-0 place-items-center rounded-full ring-1 transition',
+                'bg-navy-950 text-white ring-navy-950' => $active === 'notifications',
+                'bg-white text-navy-700 ring-navy-100 hover:text-navy-950' => $active !== 'notifications',
+            ]) aria-label="Notifications{{ $unread ? ' ('.$unread.' unread)' : '' }}">
+                <i data-lucide="bell" class="h-5 w-5"></i>
+                @if ($unread)
+                    <span class="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold text-white">{{ $unread > 99 ? '99+' : $unread }}</span>
+                @endif
+            </a>
+        </div>
     </div>
 
     {{ $slot }}
