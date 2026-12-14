@@ -8,7 +8,11 @@
     $business = config('site.business');
     $chipOn = 'shrink-0 rounded-full px-4 py-2.5 text-sm font-bold transition bg-navy-950 text-white';
     $chipOff = 'shrink-0 rounded-full px-4 py-2.5 text-sm font-bold transition border border-navy-200 text-navy-700 hover:border-navy-950';
-    $selectClass = 'w-full appearance-none rounded-full border border-navy-200 bg-white py-2.5 pl-4 pr-9 text-sm font-semibold text-navy-800 focus:border-navy-950 focus:outline-hidden';
+    // Filter fields (10.A): each is a pill card (data-field) holding an icon and a control that ui/select-menu.js /
+    // ui/date-picker.js turn into the site's own dropdown / calendar; without JS the native control works as before.
+    $fieldClass = 'flex min-w-0 items-center gap-2.5 rounded-full border border-navy-200 bg-white px-4 py-2.5 transition hover:border-navy-400 focus-within:border-navy-950';
+    $controlClass = 'w-full min-w-0 cursor-pointer bg-transparent text-sm font-semibold text-navy-800 focus:outline-hidden';
+    $iconClass = 'h-4 w-4 shrink-0 text-brass-500';
     $guestOptions = App\Support\FleetFilters::GUESTS;
     $visibleCount = $yachts->where('visible', true)->count();
     // The mockup says "Six hand-picked yachts…"; the number follows the live fleet (3.5).
@@ -22,7 +26,7 @@
 @endphp
 
 @section('content')
-    <x-page-hero image="images/yacht-skyline-majesty.jpg" crumb="Yachts" image-class="opacity-60" overlay-class="from-navy-950/80 via-navy-950/50 to-navy-950"
+    <x-page-hero image="images/site/skyline-kevin.webp" crumb="Yachts" image-class="opacity-60" overlay-class="from-navy-950/80 via-navy-950/50 to-navy-950"
                  :intro="$fleetIntro">
         Our <em>Fleet</em>
     </x-page-hero>
@@ -35,40 +39,41 @@
             <form id="fleet-filters" action="{{ route('yachts.index') }}" method="get" class="space-y-3 py-4">
                 <input type="hidden" name="type" value="{{ $filters['type'] }}">
                 <div class="grid grid-cols-2 gap-2 lg:grid-cols-[1.1fr_1fr_1.4fr_1fr_auto]">
-                    <label class="relative">
-                        <span class="sr-only">Date</span>
-                        <input type="date" name="date" value="{{ $filters['date'] }}" min="{{ $today }}" max="{{ $lastDate }}" aria-label="Date" class="{{ $selectClass }} pr-4">
-                    </label>
-                    <label class="relative">
-                        <span class="sr-only">Guests</span>
-                        <select name="guests" class="{{ $selectClass }}">
+                    <div class="{{ $fieldClass }}" data-field>
+                        <i data-lucide="calendar-days" class="{{ $iconClass }}"></i>
+                        <label for="ff-date" class="sr-only">Date</label>
+                        <input id="ff-date" type="date" name="date" value="{{ $filters['date'] }}" min="{{ $today }}" max="{{ $lastDate }}" data-date-picker data-placeholder="Any date" class="{{ $controlClass }}">
+                    </div>
+                    <div class="{{ $fieldClass }}" data-field>
+                        <i data-lucide="users" class="{{ $iconClass }}"></i>
+                        <label for="ff-guests" class="sr-only">Guests</label>
+                        <select id="ff-guests" name="guests" data-select-menu class="{{ $controlClass }}">
                             <option value="0">Any group size</option>
                             @foreach ($guestOptions as $count)
                                 <option value="{{ $count }}" @selected($filters['guests'] === $count)>{{ $count }}+ guests</option>
                             @endforeach
                         </select>
-                        <i data-lucide="chevron-down" class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-400"></i>
-                    </label>
-                    <label class="relative">
-                        <span class="sr-only">Experience</span>
-                        <select name="experience" class="{{ $selectClass }}">
+                    </div>
+                    <div class="{{ $fieldClass }}" data-field>
+                        <i data-lucide="sparkles" class="{{ $iconClass }}"></i>
+                        <label for="ff-experience" class="sr-only">Experience</label>
+                        <select id="ff-experience" name="experience" data-select-menu class="{{ $controlClass }}">
                             <option value="">Any experience</option>
                             @foreach ($experiences as $experience)
                                 <option value="{{ $experience->slug }}" @selected($filters['experience'] === $experience->slug)>{{ $experience->name }}</option>
                             @endforeach
                         </select>
-                        <i data-lucide="chevron-down" class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-400"></i>
-                    </label>
-                    <label class="relative">
-                        <span class="sr-only">Trip length</span>
-                        <select name="hours" class="{{ $selectClass }}">
+                    </div>
+                    <div class="{{ $fieldClass }}" data-field>
+                        <i data-lucide="clock" class="{{ $iconClass }}"></i>
+                        <label for="ff-hours" class="sr-only">Trip length</label>
+                        <select id="ff-hours" name="hours" data-select-menu class="{{ $controlClass }}">
                             <option value="0">Any length</option>
                             @foreach (App\Support\FleetFilters::HOURS as $hours)
                                 <option value="{{ $hours }}" @selected($filters['hours'] === $hours)>{{ $hours }} hours</option>
                             @endforeach
                         </select>
-                        <i data-lucide="chevron-down" class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-400"></i>
-                    </label>
+                    </div>
                     <button type="button" id="more-toggle" aria-expanded="{{ $moreCount ? 'true' : 'false' }}" aria-controls="more-filters"
                             class="col-span-2 inline-flex items-center justify-center gap-2 rounded-full border border-navy-200 px-5 py-2.5 text-sm font-bold text-navy-800 transition hover:border-navy-950 aria-expanded:border-navy-950 lg:col-span-1">
                         <i data-lucide="sliders-horizontal" class="h-4 w-4"></i>More filters<span id="more-count" @class(['rounded-full bg-navy-950 px-2 py-0.5 text-[11px] text-white', 'hidden' => ! $moreCount])>{{ $moreCount }}</span>
@@ -76,33 +81,42 @@
                 </div>
 
                 <div id="more-filters" @if (! $moreCount) hidden @endif class="grid gap-4 rounded-2xl border border-navy-100 bg-white p-4 sm:grid-cols-3">
-                    <label class="relative block">
-                        <span class="text-[11px] font-bold uppercase tracking-[0.18em] text-navy-400">Harbor</span>
-                        <span class="relative mt-1.5 block"><select name="harbor" class="{{ $selectClass }}">
-                            <option value="">All harbors</option>
-                            @foreach ($harbors as $harbor)
-                                <option value="{{ $harbor->slug }}" @selected($filters['harbor'] === $harbor->slug)>{{ $harbor->name }}</option>
-                            @endforeach
-                        </select><i data-lucide="chevron-down" class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-400"></i></span>
-                    </label>
-                    <label class="relative block">
-                        <span class="text-[11px] font-bold uppercase tracking-[0.18em] text-navy-400">Price</span>
-                        <span class="relative mt-1.5 block"><select name="price" class="{{ $selectClass }}">
-                            <option value="">Any price</option>
-                            @foreach (App\Support\FleetFilters::PRICES as $value => [$label])
-                                <option value="{{ $value }}" @selected($filters['price'] === $value)>{{ $label }}</option>
-                            @endforeach
-                        </select><i data-lucide="chevron-down" class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-400"></i></span>
-                    </label>
-                    <label class="relative block">
-                        <span class="text-[11px] font-bold uppercase tracking-[0.18em] text-navy-400">Boat length</span>
-                        <span class="relative mt-1.5 block"><select name="length" class="{{ $selectClass }}">
-                            <option value="">Any length</option>
-                            @foreach (App\Support\FleetFilters::LENGTHS as $value => [$label])
-                                <option value="{{ $value }}" @selected($filters['length'] === $value)>{{ $label }}</option>
-                            @endforeach
-                        </select><i data-lucide="chevron-down" class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-400"></i></span>
-                    </label>
+                    <div>
+                        <label for="ff-harbor" class="text-[11px] font-bold uppercase tracking-[0.18em] text-navy-400">Harbor</label>
+                        <div class="{{ $fieldClass }} mt-1.5" data-field>
+                            <i data-lucide="map-pin" class="{{ $iconClass }}"></i>
+                            <select id="ff-harbor" name="harbor" data-select-menu class="{{ $controlClass }}">
+                                <option value="">All harbors</option>
+                                @foreach ($harbors as $harbor)
+                                    <option value="{{ $harbor->slug }}" @selected($filters['harbor'] === $harbor->slug)>{{ $harbor->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="ff-price" class="text-[11px] font-bold uppercase tracking-[0.18em] text-navy-400">Price</label>
+                        <div class="{{ $fieldClass }} mt-1.5" data-field>
+                            <i data-lucide="wallet" class="{{ $iconClass }}"></i>
+                            <select id="ff-price" name="price" data-select-menu class="{{ $controlClass }}">
+                                <option value="">Any price</option>
+                                @foreach (App\Support\FleetFilters::PRICES as $value => [$label])
+                                    <option value="{{ $value }}" @selected($filters['price'] === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="ff-length" class="text-[11px] font-bold uppercase tracking-[0.18em] text-navy-400">Boat length</label>
+                        <div class="{{ $fieldClass }} mt-1.5" data-field>
+                            <i data-lucide="ruler" class="{{ $iconClass }}"></i>
+                            <select id="ff-length" name="length" data-select-menu class="{{ $controlClass }}">
+                                <option value="">Any length</option>
+                                @foreach (App\Support\FleetFilters::LENGTHS as $value => [$label])
+                                    <option value="{{ $value }}" @selected($filters['length'] === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
                     @if ($amenities->isNotEmpty())
                         <fieldset class="sm:col-span-3">
                             <legend class="text-[11px] font-bold uppercase tracking-[0.18em] text-navy-400">On board</legend>
@@ -124,15 +138,15 @@
                                     class="{{ $filters['type'] === $type ? $chipOn : $chipOff }}">{{ $type }}</button>
                         @endforeach
                     </div>
-                    <label class="relative shrink-0">
-                        <span class="sr-only">Sort</span>
-                        <select name="sort" class="{{ $selectClass }}">
+                    <div class="{{ $fieldClass }} w-44 shrink-0 sm:w-56" data-field>
+                        <i data-lucide="arrow-up-down" class="{{ $iconClass }} hidden sm:block"></i>
+                        <label for="ff-sort" class="sr-only">Sort</label>
+                        <select id="ff-sort" name="sort" data-select-menu class="{{ $controlClass }}">
                             @foreach (App\Support\FleetFilters::SORTS as $value => $label)
                                 <option value="{{ $value }}" @selected($filters['sort'] === $value)>{{ $label }}</option>
                             @endforeach
                         </select>
-                        <i data-lucide="chevron-down" class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-400"></i>
-                    </label>
+                    </div>
                 </div>
                 <noscript><button type="submit" class="rounded-full bg-navy-950 px-5 py-2.5 text-sm font-bold text-white">Apply</button></noscript>
             </form>
@@ -140,9 +154,9 @@
     </section>
 
     {{-- Results --}}
-    <section class="py-16 md:py-20">
+    <section class="py-10 md:py-12">
         <div class="container">
-            <div class="mb-8 flex items-center justify-between gap-4">
+            <div class="mb-6 flex items-center justify-between gap-4">
                 <p class="text-sm font-semibold text-navy-500" aria-live="polite"><span id="result-count" class="text-navy-950">{{ $visibleCount }}</span> {{ $filters['date'] ? 'yachts free on '.Carbon\CarbonImmutable::parse($filters['date'])->format('D, M j') : 'yachts available' }}</p>
                 <a href="{{ route('yachts.index') }}" id="reset-filters" @class(['text-sm font-bold text-brass-600 hover:text-brass-700', 'hidden' => ! $isFiltered])>Reset filters</a>
             </div>
@@ -167,7 +181,7 @@
     </section>
 
     {{-- Compare --}}
-    <section class="pb-24">
+    <section class="pb-14 md:pb-16">
         <div class="container">
             <div class="reveal overflow-hidden rounded-3xl bg-white shadow-card ring-1 ring-navy-100">
                 <div class="flex flex-col justify-between gap-4 border-b border-navy-100 p-7 md:flex-row md:items-center">

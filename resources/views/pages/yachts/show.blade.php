@@ -113,9 +113,9 @@
     </section>
 
     {{-- ============================== DETAILS + BOOKING CARD ============================== --}}
-    <section class="py-14 md:py-20">
-        <div class="container grid gap-12 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
-            <div class="min-w-0 space-y-14">
+    <section class="py-10 md:py-14">
+        <div class="container grid gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16">
+            <div class="min-w-0 space-y-12">
                 <div class="space-y-4">
                     <ul class="flex flex-wrap gap-2" aria-label="Quick facts">
                         @foreach ($facts as [$icon, $text])
@@ -270,19 +270,20 @@
                                 </div>
                                 <div class="space-y-3 p-6">
                                     @if ($experiences->isNotEmpty())
-                                        <label class="block">
-                                            <span class="{{ $rowLabel }}">Experience · optional</span>
-                                            <span class="relative mt-1.5 block">
-                                                <select name="experience" class="w-full appearance-none rounded-xl border border-navy-200 bg-white py-3 pl-4 pr-10 text-sm font-semibold text-navy-950 focus:border-navy-950 focus:outline-hidden">
+                                        <div>
+                                            <label for="card-experience" class="{{ $rowLabel }}">Experience · optional</label>
+                                            {{-- ui/select-menu.js draws the site's dropdown in this card (data-field); the select keeps the value. --}}
+                                            <div class="mt-1.5 flex items-center gap-2.5 rounded-xl border border-navy-200 bg-white px-4 py-3 transition hover:border-navy-950 focus-within:border-navy-950" data-field>
+                                                <i data-lucide="sparkles" class="h-4 w-4 shrink-0 text-brass-500"></i>
+                                                <select id="card-experience" name="experience" data-select-menu class="w-full min-w-0 cursor-pointer bg-transparent text-sm font-semibold text-navy-950 focus:outline-hidden">
                                                     <option value="">Just the boat</option>
                                                     @foreach ($experiences as $experience)
                                                         <option value="{{ $experience->slug }}" @selected($initial['experience'] === $experience->slug)>{{ $experience->name }} · {{ $experience->departs_label }}</option>
                                                     @endforeach
                                                 </select>
-                                                <i data-lucide="chevron-down" class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-400"></i>
-                                            </span>
+                                            </div>
                                             <span data-card="experience-note" class="mt-1.5 block text-xs text-navy-500"></span>
-                                        </label>
+                                        </div>
                                         <p data-card="notice" hidden role="status" class="rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 ring-1 ring-amber-200"></p>
                                     @endif
 
@@ -359,13 +360,13 @@
     </section>
 
     {{-- ============================== SIMILAR ============================== --}}
-    <section class="border-t border-navy-100 bg-white py-20">
+    <section class="border-t border-navy-100 bg-white py-12 md:py-14">
         <div class="container">
             <div class="flex items-end justify-between gap-6">
                 <h2 class="font-display text-4xl text-navy-950">You may also like</h2>
                 <a href="{{ route('yachts.index') }}" class="hidden items-center gap-2 text-sm font-bold text-brass-600 hover:text-brass-700 sm:inline-flex">All yachts <i data-lucide="arrow-right" class="h-4 w-4"></i></a>
             </div>
-            <div class="mt-10 grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+            <div class="mt-8 grid gap-8 md:grid-cols-2 lg:grid-cols-3">
                 @foreach ($similar as $other)
                     <x-yacht-card :yacht="$other" :delay="$loop->index" />
                 @endforeach

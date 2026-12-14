@@ -4,6 +4,6 @@
 --}}
 @props(['multi' => false])
 
-<div {{ $attributes->class('divide-y divide-navy-100 border-y border-navy-100') }} data-accordion="{{ $multi ? 'multi' : 'single' }}">
+<div {{ $attributes->class($attributes->has('class') && str_contains($attributes->get('class'), 'faq-cards') ? 'space-y-3' : 'divide-y divide-navy-100 border-y border-navy-100') }} data-accordion="{{ $multi ? 'multi' : 'single' }}">
     {{ $slot }}
 </div>

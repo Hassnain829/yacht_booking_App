@@ -8,7 +8,7 @@
 @endphp
 
 <footer id="site-footer" @class(['relative overflow-hidden bg-navy-950 text-white', 'pb-24 lg:pb-0' => $mobileBar])>
-    <div class="pointer-events-none absolute -right-40 -top-40 h-96 w-96 rounded-full bg-brass-400/10 blur-3xl" aria-hidden="true"></div>
+    <div class="pointer-events-none absolute -right-40 top-1/3 h-96 w-96 rounded-full bg-brass-400/10 blur-3xl" aria-hidden="true"></div>
 
     <div class="container relative">
         {{-- Harbors --}}

@@ -143,6 +143,7 @@ import {
     Ban,
     RotateCcw,
     MailX,
+    Expand,
 } from 'lucide';
 
 /*
@@ -166,6 +167,7 @@ const Youtube = [
 ];
 
 export const icons = {
+    Expand,
     MailOpen,
     Ban,
     RotateCcw,

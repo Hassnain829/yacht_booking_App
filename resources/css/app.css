@@ -234,7 +234,43 @@
         grid-template-rows: 1fr;
     }
     .acc-item .acc-icon {
-        transition: transform 0.3s ease;
+        transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    .acc-panel > div > div {
+        transition:
+            opacity 0.35s ease,
+            transform 0.35s ease;
+    }
+    .acc-item:not(.is-open) .acc-panel > div > div {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+    /* 10.A: the FAQ as cards — the open one lifts and gets a brass edge */
+    .faq-cards .acc-item {
+        border-radius: 1.25rem;
+        background: #fff;
+        padding: 0 1.5rem;
+        box-shadow: 0 0 0 1px var(--color-navy-100);
+        transition:
+            box-shadow 0.35s ease,
+            transform 0.35s ease;
+    }
+    .faq-cards .acc-item:hover {
+        box-shadow: 0 0 0 1px var(--color-brass-300);
+    }
+    .faq-cards .acc-item.is-open {
+        box-shadow:
+            0 0 0 1px var(--color-brass-400),
+            0 18px 40px -24px rgb(7 17 30 / 0.35);
+    }
+    .faq-cards .acc-trigger {
+        padding-block: 1.25rem;
+        font-size: 1.0625rem;
+    }
+    .faq-cards .acc-icon {
+        display: grid;
+        place-items: center;
+        border-radius: 9999px;
     }
     .acc-item.is-open .acc-icon {
         transform: rotate(45deg);
@@ -279,6 +315,111 @@
     #lightbox:not(.is-open) {
         opacity: 0;
         visibility: hidden;
+    }
+
+    /* 10.A: menus and the date picker pop in */
+    .menu-pop:not([hidden]) {
+        animation: menu-in 0.18s ease-out;
+    }
+    [role='option'][aria-selected='true'] {
+        color: var(--color-navy-950);
+    }
+
+    /* 10.A: How it works — the bar fills and each step card lights up as the section scrolls by (ui/motion.js) */
+    [data-steps] .steps-fill {
+        transform: scaleX(var(--progress, 0));
+        transform-origin: left;
+        transition: transform 0.2s linear;
+    }
+    [data-step] {
+        transition:
+            background-color 0.5s ease,
+            box-shadow 0.5s ease,
+            transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1),
+            opacity 0.5s ease;
+    }
+    [data-step]:hover {
+        transform: translateY(-3px);
+    }
+    [data-step].is-active {
+        box-shadow:
+            0 0 0 1.5px var(--color-brass-400),
+            0 30px 60px -32px rgb(162 112 45 / 0.45);
+        transform: translateY(-4px);
+    }
+    [data-step] .step-num {
+        color: transparent;
+        -webkit-text-stroke: 1.5px var(--color-navy-200);
+    }
+    [data-step].is-active .step-num {
+        color: var(--color-brass-400);
+        -webkit-text-stroke: 1.5px var(--color-brass-400);
+    }
+    [data-step] .step-dot,
+    [data-step] .step-num {
+        transition:
+            background-color 0.5s ease,
+            color 0.5s ease;
+    }
+    [data-step].is-active .step-dot {
+        background: var(--color-brass-400);
+        color: var(--color-navy-950);
+    }
+
+    /* 10.A: reviews — the card in the middle of the carousel is the dark one, and it moves with the slides */
+    .review-card {
+        background: #fff;
+        --tw-ring-color: var(--color-navy-100);
+        transition:
+            background-color 0.5s ease,
+            transform 0.5s ease,
+            box-shadow 0.5s ease;
+    }
+    .review-card .rc-quote {
+        color: var(--color-brass-400);
+    }
+    .review-card .rc-text {
+        color: var(--color-navy-700);
+        transition: color 0.5s ease;
+    }
+    .review-card .rc-name {
+        color: var(--color-navy-950);
+        transition: color 0.5s ease;
+    }
+    .review-card .rc-trip {
+        color: var(--color-navy-400);
+        transition: color 0.5s ease;
+    }
+    .review-card .rc-divider {
+        border-color: var(--color-navy-100);
+    }
+    .review-card .rc-avatar {
+        background: var(--color-navy-950);
+        color: var(--color-brass-300);
+        transition:
+            background-color 0.5s ease,
+            color 0.5s ease;
+    }
+    .review-card.is-active {
+        background: var(--color-navy-950);
+        --tw-ring-color: var(--color-navy-950);
+        transform: translateY(-6px);
+    }
+    .review-card.is-active .rc-text {
+        color: rgb(255 255 255 / 0.85);
+    }
+    .review-card.is-active .rc-name {
+        color: #fff;
+    }
+    .review-card.is-active .rc-trip {
+        color: rgb(255 255 255 / 0.5);
+    }
+    .review-card.is-active .rc-divider {
+        border-color: rgb(255 255 255 / 0.1);
+    }
+    .review-card.is-active .rc-avatar {
+        background: var(--color-brass-400);
+        color: var(--color-navy-950);
     }
 
     /* Hero video: subtle zoom */
@@ -410,18 +551,22 @@
     }
 }
 
+/* Reduced motion (D33, 10.A): gentle motion stays for everyone — hovers, the FAQ opening, menus, the slow logo strip
+   and the reviews carousel; only big movement goes — scroll reveals, the hero zoom, parallax and smooth scrolling. */
 @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
+    html {
         scroll-behavior: auto !important;
     }
     .js .reveal {
         opacity: 1;
         transform: none;
+        transition: none;
+    }
+    .hero-video {
+        animation: none;
+    }
+    [data-parallax] {
+        transform: none !important;
     }
 }
 

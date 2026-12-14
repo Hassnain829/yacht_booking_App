@@ -4,6 +4,7 @@ A Laravel 13 app for **chicagoyachtbooking.com**, a yacht charter marketplace. C
 
 - **Master plan:** [docs/PLAN.md](docs/PLAN.md). It holds the decisions, DB schema, business rules, the security standard (§8.2), the phases and the QA gate (§15). Read the relevant section before every step, and update the plan when a decision changes.
 - **Design source:** `C:\Users\DETRIOTS\Desktop\Yacht-Web` (static HTML/Tailwind v3/JS mockup). Port it to Blade **1:1**. Never redesign anything without asking.
+  - **Since Phase 10.A (D33, the user's decision 2026-12-15) the public front is redesigned beyond the mockup** into a real, professional site (brand kept: navy / brass / cream and the fonts). The user approves a preview (the home page first) before it spreads to other pages. Free licensed stock images (Unsplash / Pexels) for marketing sections only — boat listings show only the boat's own photos.
 
 ## How we work (the user's rules)
 

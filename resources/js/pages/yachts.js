@@ -144,7 +144,10 @@ export default function yachts() {
         event.preventDefault();
         for (const [key, value] of Object.entries(DEFAULTS)) {
             if (key === 'type') typeInput.value = value;
-            else if (field(key)) field(key).value = value;
+            else if (field(key)) {
+                field(key).value = value;
+                field(key).dispatchEvent(new Event('change')); // not bubbling: only repaints the custom dropdown
+            }
         }
         form.querySelectorAll('input[name="amenities[]"]').forEach((box) => (box.checked = false));
         apply();

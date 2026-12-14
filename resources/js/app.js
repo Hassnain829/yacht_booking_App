@@ -26,6 +26,10 @@ import { initDemoForms } from './ui/demo-forms.js';
 import { initAdmin } from './ui/admin.js';
 import { initAccountMenu } from './ui/account-menu.js';
 import { initStickyPanels } from './ui/sticky-panels.js';
+import { initSelectMenus } from './ui/select-menu.js';
+import { initDatePickers } from './ui/date-picker.js';
+import { initSteppers } from './ui/stepper.js';
+import { initMotion } from './ui/motion.js';
 
 renderIcons();
 initHeader();
@@ -44,6 +48,10 @@ initDemoForms();
 initAdmin();
 initAccountMenu();
 initStickyPanels();
+initSelectMenus();
+initDatePickers();
+initSteppers();
+initMotion();
 revealAll();
 
 const pages = import.meta.glob('./pages/*.js');
