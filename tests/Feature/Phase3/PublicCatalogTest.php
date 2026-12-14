@@ -77,7 +77,7 @@ class PublicCatalogTest extends TestCase
         $this->assertNotContains('fireworks', $catalog->yacht('azure')->experiences, 'a boat no longer offers a hidden experience');
         $this->get('/yachts/azure')->assertOk()->assertDontSee('value="fireworks"', false); // nor in its booking card
 
-        $this->get('/about')->assertOk()->assertDontSee('>Belmont Harbor</h3>', false)->assertSee('>Navy Pier</h3>', false);
+        $this->get('/about')->assertOk()->assertDontSee('data-preview-caption="Belmont Harbor"', false)->assertSee('data-preview-caption="Navy Pier"', false);
         $this->get('/yachts/windward')->assertOk()->assertSee('Belmont Harbor'); // its boat still shows where it departs from
     }
 

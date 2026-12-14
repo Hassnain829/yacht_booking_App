@@ -475,6 +475,22 @@
         }
     }
 
+    /* 10.A: About page — outlined promise numbers on navy; a captain without a photo gets a navy portrait with
+       outlined brass initials. */
+    .promise-num {
+        color: transparent;
+        -webkit-text-stroke: 1.5px var(--color-brass-300);
+    }
+    .crew-blank {
+        background:
+            radial-gradient(circle at 30% 20%, rgb(201 162 74 / 0.22), transparent 55%),
+            linear-gradient(160deg, var(--color-navy-800), var(--color-navy-950));
+    }
+    .crew-initials {
+        color: transparent;
+        -webkit-text-stroke: 1.5px var(--color-brass-300);
+    }
+
     /* Hero video: subtle zoom */
     .hero-video {
         animation: hero-zoom 24s ease-in-out infinite alternate;
