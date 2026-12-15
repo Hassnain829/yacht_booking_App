@@ -6,7 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.js'],
+            input: ['resources/css/app.css', 'resources/css/admin-shell.css', 'resources/js/app.js'],
             refresh: true,
             // Fonts are downloaded from Google Fonts at BUILD time (same files as the mockup) and self-hosted from public/build
             // (no font CDN at runtime → a strict Content-Security-Policy stays possible).

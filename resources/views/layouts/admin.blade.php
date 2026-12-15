@@ -46,19 +46,29 @@
     ];
     $title = ($title ?? 'Admin').' · Admin';
 @endphp
+@push('head')
+    {{-- Admin only (10.B): pages change without reloading (Hotwire Turbo, started in resources/js/app.js) — only for
+         addresses under /admin; never from a cached copy (each page's scripts set up fresh content); with the
+         browser's view transition. Plus the loading bar and sidebar styles. --}}
+    <meta name="turbo-root" content="/admin">
+    <meta name="turbo-cache-control" content="no-cache">
+    <meta name="view-transition" content="same-origin">
+    @vite('resources/css/admin-shell.css')
+@endpush
 <!DOCTYPE html>
 <html lang="en" class="js scroll-pb-24 lg:scroll-pb-0">
 @include('partials.head', ['title' => $title, 'robots' => 'noindex, nofollow'])
 <body class="bg-shell font-sans text-navy-900 antialiased" data-page="{{ $page ?? 'admin' }}">
+    <div class="admin-progress" data-admin-progress aria-hidden="true"></div>
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:rounded-full focus:bg-brass-400 focus:px-5 focus:py-3 focus:text-sm focus:font-bold focus:text-navy-950">Skip to content</a>
 
-    <aside id="admin-sidebar" class="fixed inset-y-0 left-0 z-50 flex w-64 -translate-x-full flex-col bg-navy-950 text-white transition-transform duration-300 lg:translate-x-0 [&.is-open]:translate-x-0" aria-label="Admin navigation">
+    <aside id="admin-sidebar" data-turbo-permanent class="fixed inset-y-0 left-0 z-50 flex w-64 -translate-x-full flex-col bg-navy-950 text-white transition-transform duration-300 lg:translate-x-0 [&.is-open]:translate-x-0" aria-label="Admin navigation">
         <div class="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-5">
             <x-logo size="sm" />
             <span class="rounded-md bg-brass-400 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-navy-950">Admin</span>
         </div>
         {{-- Scrolls on short screens (wheel / touch) without showing a scrollbar. --}}
-        <nav class="no-scrollbar flex-1 overflow-y-auto px-3 py-4">
+        <nav class="no-scrollbar flex-1 overflow-y-auto px-3 py-4" data-admin-nav>
             @foreach ($groups as $group => $items)
                 <p class="px-3 pb-1.5 pt-3.5 text-[10px] font-bold uppercase tracking-[0.25em] text-white/40 first:pt-0">{{ $group }}</p>
                 <ul class="space-y-0.5">
@@ -87,7 +97,7 @@
     <div class="fixed inset-0 z-40 hidden bg-navy-950/60 backdrop-blur-xs lg:hidden" data-admin-overlay></div>
 
     <div class="min-h-screen lg:pl-64">
-        <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-navy-100 bg-white/90 px-4 backdrop-blur md:gap-4 md:px-8">
+        <header class="admin-topbar sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-navy-100 bg-white/90 px-4 backdrop-blur md:gap-4 md:px-8">
             <button type="button" data-admin-menu aria-controls="admin-sidebar" aria-expanded="false" class="grid h-10 w-10 place-items-center rounded-xl ring-1 ring-navy-100 hover:bg-navy-50 lg:hidden" aria-label="Open menu"><i data-lucide="menu" class="h-5 w-5"></i></button>
             <form method="GET" action="{{ route('admin.bookings.index') }}" class="relative hidden max-w-md flex-1 sm:block" role="search">
                 <label for="admin-search" class="sr-only">Search bookings</label>

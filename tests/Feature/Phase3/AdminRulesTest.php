@@ -53,7 +53,7 @@ class AdminRulesTest extends TestCase
         $this->assertSame(900, $settings->get('tax_rate_bp'));
         $this->assertSame(24, $settings->get('captain_offer_hours'));
 
-        $this->actingAs($this->admin)->get('/admin/settings')->assertOk()->assertSee('value="9"', false)->assertSee('Trip extensions (Phase 8)');
+        $this->actingAs($this->admin)->get('/admin/settings')->assertOk()->assertSee('value="9"', false)->assertSee('Trip extensions')->assertSee('data-example-for="commission"', false);
         $this->put('/admin/settings', $this->settings())->assertRedirect('/admin/settings');
 
         $this->assertSame(1025, $settings->get('tax_rate_bp'));

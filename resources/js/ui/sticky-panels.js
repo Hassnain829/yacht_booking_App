@@ -16,42 +16,55 @@
 const WIDE = '(min-width: 64rem)';
 const GAP = 16; // px kept free under a panel
 
-export function initStickyPanels(root = document) {
-    const panels = [...root.querySelectorAll('[data-sticky-panel]')].filter((panel) => panel instanceof HTMLElement);
-    if (panels.length === 0) return;
+// One set of listeners for the whole page life: the admin swaps pages without reloading (Turbo, 10.B), so a call
+// registers only the panels it hasn't seen, and panels that left the page are dropped.
+const panels = new Set();
+let wide = null;
+let observer = null;
+let frame = 0;
 
-    const wide = window.matchMedia(WIDE);
-    let frame = 0;
-
-    const fit = () => {
-        frame = 0;
-        for (const panel of panels) {
-            if (!wide.matches) {
-                panel.style.removeProperty('max-height');
-                panel.style.removeProperty('position');
-                continue;
-            }
-            const stuckAt = Number.parseFloat(getComputedStyle(panel).top) || 0;
-            if (panel.dataset.stickyPanel === 'release') {
-                panel.style.position = panel.offsetHeight > window.innerHeight - stuckAt - GAP ? 'static' : '';
-                continue;
-            }
-            // Before it sticks (top of the page) the panel sits lower: it fits the space below where it is now.
-            const top = Math.max(panel.getBoundingClientRect().top, stuckAt);
-            panel.style.maxHeight = `${Math.max(240, Math.floor(window.innerHeight - top - GAP))}px`;
+const fit = () => {
+    frame = 0;
+    for (const panel of panels) {
+        if (!panel.isConnected) {
+            panels.delete(panel);
+            observer?.unobserve(panel);
+            continue;
         }
-    };
-    const queue = () => {
-        if (!frame) frame = requestAnimationFrame(fit);
-    };
+        if (!wide.matches) {
+            panel.style.removeProperty('max-height');
+            panel.style.removeProperty('position');
+            continue;
+        }
+        const stuckAt = Number.parseFloat(getComputedStyle(panel).top) || 0;
+        if (panel.dataset.stickyPanel === 'release') {
+            panel.style.position = panel.offsetHeight > window.innerHeight - stuckAt - GAP ? 'static' : '';
+            continue;
+        }
+        // Before it sticks (top of the page) the panel sits lower: it fits the space below where it is now.
+        const top = Math.max(panel.getBoundingClientRect().top, stuckAt);
+        panel.style.maxHeight = `${Math.max(240, Math.floor(window.innerHeight - top - GAP))}px`;
+    }
+};
+const queue = () => {
+    if (!frame) frame = requestAnimationFrame(fit);
+};
 
-    window.addEventListener('scroll', queue, { passive: true });
-    window.addEventListener('resize', queue);
-    wide.addEventListener('change', queue);
-    // A decorative block grows when its image loads.
-    if ('ResizeObserver' in window) {
-        const observer = new ResizeObserver(queue);
-        panels.filter((panel) => panel.dataset.stickyPanel === 'release').forEach((panel) => observer.observe(panel));
+export function initStickyPanels(root = document) {
+    const found = [...root.querySelectorAll('[data-sticky-panel]')].filter((panel) => panel instanceof HTMLElement && !panels.has(panel));
+    if (found.length === 0) return;
+
+    if (wide === null) {
+        wide = window.matchMedia(WIDE);
+        window.addEventListener('scroll', queue, { passive: true });
+        window.addEventListener('resize', queue);
+        wide.addEventListener('change', queue);
+        // A decorative block grows when its image loads.
+        if ('ResizeObserver' in window) observer = new ResizeObserver(queue);
+    }
+    for (const panel of found) {
+        panels.add(panel);
+        if (panel.dataset.stickyPanel === 'release') observer?.observe(panel);
     }
     fit();
 }

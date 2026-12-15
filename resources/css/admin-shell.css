@@ -1,0 +1,87 @@
+/*
+ * Admin shell only (10.B): loaded by layouts/admin.blade.php, never on the public site.
+ *
+ * Admin pages change without reloading (Hotwire Turbo, with <meta name="view-transition" content="same-origin">):
+ * the sidebar stays, and with these names the sidebar and the top bar hold still while the content fades.
+ * (No cross-document @view-transition: leaving for the website, which doesn't take part, made Chrome log an error.)
+ */
+
+#admin-sidebar {
+    view-transition-name: admin-sidebar;
+}
+
+.admin-topbar {
+    view-transition-name: admin-topbar;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 160ms;
+}
+
+/* The thin loading bar at the top while the next page loads (ui/admin.js). */
+.admin-progress {
+    position: fixed;
+    inset: 0 auto auto 0;
+    z-index: 90;
+    height: 3px;
+    width: 0;
+    background: #cfa34c;
+    box-shadow: 0 0 10px rgb(207 163 76 / 0.6);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+
+.admin-progress.is-loading {
+    opacity: 1;
+    animation: admin-progress 8s cubic-bezier(0.1, 0.7, 0.3, 1) forwards;
+}
+
+@keyframes admin-progress {
+    from {
+        width: 0;
+    }
+    to {
+        width: 90%;
+    }
+}
+
+/*
+ * Settings rows (10.B.2): a row shows its value and a Change button; the box to type in shows only while the row is
+ * open (.is-editing, set by pages/admin-settings.js, or by the server for a row with an error). Hidden boxes are
+ * still in the form, so Save sends every value. A changed row gets a brass mark, "Not saved yet" and Undo.
+ */
+[data-setting-row] {
+    position: relative;
+}
+
+[data-setting-row] [data-editor],
+[data-setting-row] [data-undo],
+[data-setting-row] [data-changed-chip] {
+    display: none;
+}
+
+[data-setting-row].is-editing [data-editor] {
+    display: block;
+}
+
+[data-setting-row].is-editing [data-view] {
+    display: none;
+}
+
+[data-setting-row].is-changed [data-undo],
+[data-setting-row].is-changed [data-changed-chip] {
+    display: inline-flex;
+}
+
+[data-setting-row].is-changed::before {
+    content: '';
+    position: absolute;
+    top: 1.25rem;
+    bottom: 1.25rem;
+    left: -0.75rem;
+    width: 3px;
+    border-radius: 3px;
+    background: #cfa34c;
+}

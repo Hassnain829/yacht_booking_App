@@ -3,31 +3,58 @@ import { toast } from '../lib/toast.js';
 /**
  * Admin shell: sidebar drawer on small screens, <dialog> modals, and the jump to the first error after a save.
  *   <button data-open-modal="refund-modal"> … <dialog id="refund-modal"> … <button data-close-modal>
+ *
+ * Since 10.B the admin moves between pages without reloading (Hotwire Turbo, started in app.js; the sidebar stays —
+ * `data-turbo-permanent` — and its items are refreshed from each new page). So the work is split:
+ *  - initAdmin(): once per browser page life — listeners on `document` (delegated: they keep working for the new
+ *    content of every page), the sidebar's place and the loading bar;
+ *  - initAdminPage(): for each page shown — reopen a dialog that came back with errors, show the first error, and
+ *    watch the record form for unsaved changes.
  */
+let started = false;
+
+/** Questions to ask before going to another admin page: each returns true when its page has unsaved changes. */
+const leaveGuards = new Set();
+
+/** A page script registers "has unsaved changes?" so a Turbo visit asks first (beforeunload doesn't fire for it). */
+export function addLeaveGuard(check) {
+    leaveGuards.add(check);
+}
+
 export function initAdmin() {
     const sidebar = document.getElementById('admin-sidebar');
-    const overlay = document.querySelector('[data-admin-overlay]');
-    const toggle = document.querySelector('[data-admin-menu]');
-    if (sidebar && toggle) {
-        const setOpen = (open) => {
-            sidebar.classList.toggle('is-open', open);
-            overlay?.classList.toggle('hidden', !open);
-            toggle.setAttribute('aria-expanded', String(open));
-            document.documentElement.classList.toggle('overflow-hidden', open);
-            if (open) setTimeout(() => sidebar.querySelector('a')?.focus(), 60);
-        };
-        toggle.addEventListener('click', () => setOpen(!sidebar.classList.contains('is-open')));
-        overlay?.addEventListener('click', () => setOpen(false));
-        document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && sidebar.classList.contains('is-open')) {
-                setOpen(false);
-                toggle.focus();
-            }
-        });
+    if (!sidebar || started) {
+        if (sidebar) initAdminPage();
+        return;
     }
+    started = true;
+
+    // Drawer (phones / tablets). The menu button is in the top bar, which each page replaces: delegated.
+    const setOpen = (open) => {
+        const toggle = document.querySelector('[data-admin-menu]');
+        sidebar.classList.toggle('is-open', open);
+        document.querySelector('[data-admin-overlay]')?.classList.toggle('hidden', !open);
+        toggle?.setAttribute('aria-expanded', String(open));
+        document.documentElement.classList.toggle('overflow-hidden', open);
+        if (open) setTimeout(() => sidebar.querySelector('a')?.focus(), 60);
+    };
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && sidebar.classList.contains('is-open')) {
+            setOpen(false);
+            document.querySelector('[data-admin-menu]')?.focus();
+        }
+    });
 
     document.addEventListener('click', (event) => {
         const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest('[data-admin-menu]')) {
+            setOpen(!sidebar.classList.contains('is-open'));
+            return;
+        }
+        if (target?.closest('[data-admin-overlay]')) {
+            setOpen(false);
+            return;
+        }
         const opener = target?.closest('[data-open-modal]');
         if (opener) {
             const dialog = document.getElementById(opener.dataset.openModal);
@@ -41,11 +68,6 @@ export function initAdmin() {
         if (target instanceof HTMLDialogElement) target.close(); // click on the backdrop
     });
 
-    // A dialog whose form came back with errors opens again, so the admin sees them (x-admin.modal :open).
-    const reopen = document.querySelector('dialog[data-open-on-load]');
-    if (reopen instanceof HTMLDialogElement) reopen.showModal();
-    else revealFirstError();
-
     // A demo form inside a modal closes the modal once it is valid (ui/demo-forms.js shows the toast).
     document.addEventListener('submit', (event) => {
         const form = event.target;
@@ -54,8 +76,129 @@ export function initAdmin() {
         }
     });
 
-    guardUnsavedChanges();
+    // Turbo (10.B): ask before leaving unsaved changes; refresh the kept sidebar from the new page; close the drawer.
+    document.addEventListener('turbo:before-visit', (event) => {
+        const unsaved = [...leaveGuards].some((check) => check());
+        if (unsaved && !window.confirm('Leave this page? Changes you made may not be saved.')) event.preventDefault();
+    });
+    document.addEventListener('turbo:visit', () => setOpen(false));
+    // Turbo moves the kept sidebar into the new page, and moving an element resets its scroll: note it, put it back.
+    let navTop = 0;
+    document.addEventListener('turbo:before-render', (event) => {
+        leaveGuards.clear();
+        navTop = sidebar.querySelector('[data-admin-nav]')?.scrollTop ?? 0;
+        refreshSidebar(sidebar, event.detail?.newBody);
+    });
+    document.addEventListener('turbo:render', () => {
+        const nav = sidebar.querySelector('[data-admin-nav]');
+        if (!(nav instanceof HTMLElement)) return;
+        nav.scrollTop = navTop;
+        bringCurrentIntoView(nav);
+        sessionStorage.setItem(NAV_SCROLL_KEY, String(Math.round(nav.scrollTop)));
+    });
+
+    keepSidebarPlace(sidebar);
+    showLoadingBar();
+    initAdminPage();
     // The record form's right-hand column (x-admin.form-aside) fits the screen through ui/sticky-panels.js.
+}
+
+/** The work for each admin page shown (the first one and every page Turbo brings in). */
+export function initAdminPage() {
+    // A dialog whose form came back with errors opens again, so the admin sees them (x-admin.modal :open).
+    const reopen = document.querySelector('dialog[data-open-on-load]');
+    if (reopen instanceof HTMLDialogElement) {
+        if (!reopen.open) reopen.showModal();
+    } else {
+        revealFirstError();
+    }
+    guardUnsavedChanges();
+}
+
+/**
+ * The sidebar stays on screen between pages (data-turbo-permanent): take each item's fresh state — which one is the
+ * page's own, the counts — from the new page's copy. Same items in the same order (the layout draws them), so only
+ * their insides change. Its scroll position is put back after the page is drawn (turbo:render, above); icons are
+ * drawn again by renderIcons().
+ */
+function refreshSidebar(sidebar, newBody) {
+    const fresh = newBody?.querySelector?.('#admin-sidebar [data-admin-nav]');
+    const nav = sidebar.querySelector('[data-admin-nav]');
+    if (!(fresh instanceof HTMLElement) || !(nav instanceof HTMLElement)) return;
+    const now = [...nav.querySelectorAll('li')];
+    const next = [...fresh.querySelectorAll('li')];
+    if (now.length === next.length) {
+        now.forEach((item, i) => {
+            if (item.innerHTML !== next[i].innerHTML) item.innerHTML = next[i].innerHTML;
+        });
+    } else {
+        nav.innerHTML = fresh.innerHTML;
+    }
+}
+
+const NAV_SCROLL_KEY = 'admin-nav-scroll';
+
+/** The page's own item in sight in the sidebar (without moving the page). */
+function bringCurrentIntoView(nav) {
+    const current = nav.querySelector('[aria-current="page"]');
+    if (!(current instanceof HTMLElement)) return;
+    const top = current.offsetTop - nav.offsetTop;
+    const outOfSight = top < nav.scrollTop || top + current.offsetHeight > nav.scrollTop + nav.clientHeight;
+    if (outOfSight) nav.scrollTop = Math.max(0, top - nav.clientHeight / 2 + current.offsetHeight / 2);
+}
+
+/**
+ * The sidebar stays where the admin left it: between Turbo pages it simply isn't replaced; across a full page load
+ * (a reload, a new tab) its scroll position comes back from sessionStorage. The page's own item is brought into view.
+ */
+function keepSidebarPlace(sidebar) {
+    const nav = sidebar.querySelector('[data-admin-nav]');
+    if (!(nav instanceof HTMLElement)) return;
+
+    const saved = Number(sessionStorage.getItem(NAV_SCROLL_KEY));
+    if (Number.isFinite(saved) && saved > 0) nav.scrollTop = saved;
+    bringCurrentIntoView(nav);
+
+    const remember = () => sessionStorage.setItem(NAV_SCROLL_KEY, String(Math.round(nav.scrollTop)));
+    nav.addEventListener('scroll', remember, { passive: true });
+    window.addEventListener('pagehide', remember);
+}
+
+/**
+ * A thin brass bar at the top while the next page loads: a Turbo visit or form send, or a plain link / form leaving
+ * the admin. The new page brings a fresh, idle bar; if nothing comes (the "unsaved changes" question answered
+ * Cancel, a download, a network error) the bar goes after a few seconds or on the error.
+ */
+function showLoadingBar() {
+    let timer = null;
+    const bar = () => document.querySelector('[data-admin-progress]');
+    const stop = () => bar()?.classList.remove('is-loading');
+    const start = () => {
+        const el = bar();
+        if (!(el instanceof HTMLElement)) return;
+        el.classList.remove('is-loading');
+        void el.offsetWidth; // restart the animation
+        el.classList.add('is-loading');
+        clearTimeout(timer);
+        timer = setTimeout(stop, 8000);
+    };
+    window.addEventListener('pageshow', stop);
+    document.addEventListener('turbo:visit', start);
+    document.addEventListener('turbo:submit-start', start);
+    document.addEventListener('turbo:fetch-request-error', stop);
+    document.addEventListener('turbo:submit-end', (event) => {
+        if (!event.detail?.success) stop();
+    });
+
+    // Leaving the admin (the website, the account pages): a normal page load, not Turbo.
+    document.addEventListener('click', (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+        if (!(link instanceof HTMLAnchorElement) || link.target === '_blank' || link.hasAttribute('download')) return;
+        const url = new URL(link.href, window.location.href);
+        if (url.origin !== window.location.origin || url.pathname.startsWith('/admin')) return; // Turbo shows it
+        start();
+    });
 }
 
 /**
@@ -84,8 +227,9 @@ function guardUnsavedChanges() {
     form.addEventListener('submit', () => {
         unsaved = false;
     });
+    addLeaveGuard(() => form.isConnected && unsaved); // another admin page (Turbo) asks too
     window.addEventListener('beforeunload', (event) => {
-        if (!unsaved) return;
+        if (!unsaved || !form.isConnected) return; // a form from an earlier page (Turbo) is gone
         event.preventDefault(); // the browser asks "Leave site? Changes you made may not be saved."
         event.returnValue = ''; // older Safari / Chrome
     });

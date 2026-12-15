@@ -6,7 +6,11 @@
 import { http } from '../lib/http.js';
 import { toast } from '../lib/toast.js';
 
+let bound = false;
+
 export default function adminBoats() {
+    if (bound) return; // one delegated listener: the admin comes back to this page without reloading (Turbo, 10.B)
+    bound = true;
     document.addEventListener('click', async (event) => {
         const toggle = event.target instanceof Element ? event.target.closest('[data-bookable-toggle]') : null;
         if (!toggle || toggle.getAttribute('aria-busy') === 'true') return;

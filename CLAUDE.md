@@ -15,7 +15,7 @@ A Laravel 13 app for **chicagoyachtbooking.com**, a yacht charter marketplace. C
   3. **Wait for the user's go-ahead** before the next step.
 - All work happens directly on `main` (no phase branches — the user's decision, 2026-11-22). **Never commit or push unless the user asks.**
 - **Ask before adding any composer or npm package.**
-  - Approved: `laravel/fortify`, `stripe/stripe-php`, `intervention/image-laravel`, `barryvdh/laravel-dompdf`, `lucide` (npm), and `laravel/boost` (**dev only**, added before Phase 2 — PLAN D17).
+  - Approved: `laravel/fortify`, `stripe/stripe-php`, `intervention/image-laravel`, `barryvdh/laravel-dompdf`, `lucide` (npm), `laravel/boost` (**dev only**, added before Phase 2 — PLAN D17), and `@hotwired/turbo` (npm, **admin area only**, 2026-12-15 — the user asked for page changes without reloading).
   - **Not used, by the user's decision:** Filament, Livewire, Alpine.js, Spatie packages.
 - **Laravel Boost:** use its MCP tools (version-correct docs search, DB schema, logs, browser logs). Its guidelines are the auto-generated `<laravel-boost-guidelines>` block at the end of this file. Where they differ from the rules above, **the rules above win** (e.g. we deploy to Namecheap, not Laravel Cloud; `docs/PLAN.md` is updated every step; `vendor/bin/pint --test` is part of the QA gate). Don't edit inside that block — `php artisan boost:update` regenerates it.
   - Prefer plain Laravel features (controllers, FormRequests, Policies/Gates, Blade, Mail, Queues) and small services we write ourselves.
@@ -103,6 +103,11 @@ A Laravel 13 app for **chicagoyachtbooking.com**, a yacht charter marketplace. C
   - Page tests seed it with `Tests\Concerns\SeedsPublicCatalog` (+ RefreshDatabase).
 - **Phase 1 demo code** (delete when the real data arrives):
   - Demo data lives in `config/demo*.php`, read through `App\Support\Demo\*` (shaped like the future models, dates relative to "now"). Since 9.1 only page content uses it; `config/demo_admin.php` also feeds the sample captains (DemoFleetSeeder) and `config/demo_owner.php` the first owner-money settings (CatalogSeeder).
+- **Admin navigation (Hotwire Turbo, since 10.B):** loaded only by the admin layout (`app.js` imports it when `#admin-sidebar` exists; `<meta name="turbo-root" content="/admin">`, no Turbo cache, Turbo's own progress bar off — its `<style>` would break the CSP after a page change). Pages change without reloading, so:
+  - Code that listens on `document` / `window` must be set up **once** (delegated) — `initAdmin()` in `ui/admin.js`; work for each page goes in `initAdminPage()` or the page script, which runs again after every Turbo visit (`turbo:load` in `app.js`), together with the guarded binders (icons, tabs, accordions, select menus, date pickers, sticky panels). A page script with a document listener keeps a module flag (see `admin-boats.js`).
+  - The sidebar is `data-turbo-permanent`: its items are refreshed from each new page and its scroll is kept (`ui/admin.js`).
+  - Unsaved changes: `beforeunload` doesn't fire for a Turbo visit — register `addLeaveGuard(() => …)` (ui/admin.js) and check `form.isConnected` in `beforeunload`.
+  - Admin forms keep working as before: they redirect after POST (Laravel does), so Turbo follows and draws the result.
 - **Components with built-in classes take props, never a second conflicting class:** `x-button` → `size`/`variant`, `x-admin.pill` → `tone`, `x-admin.table` → `min`.
 - **Files:**
   - Uploads go through `MediaService` (WebP re-encode, sizes, random names — PLAN §9). The DB stores **only the relative path**.
