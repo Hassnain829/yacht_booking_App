@@ -38,7 +38,7 @@
         <div class="min-w-0 space-y-6">
             <x-admin.card title="Statement" flush>
                 @if ($statement->isEmpty())
-                    <p class="p-8 text-center text-sm text-navy-500">No entries yet.</p>
+                    <x-admin.empty-state icon="receipt-text" title="No entries yet" text="Each trip on their boats adds its earnings here once the guest has paid; refunds, deductions and withdrawals follow line by line." />
                 @else
                     <x-admin.table min="min-w-[40rem]">
                         <x-slot:head><th scope="col">Date</th><th scope="col">Entry</th><th scope="col">Status</th><th scope="col" class="text-right">Amount</th></x-slot:head>
@@ -56,7 +56,7 @@
 
             <x-admin.card title="Withdrawals" flush>
                 @if ($payouts->isEmpty())
-                    <p class="p-8 text-center text-sm text-navy-500">No withdrawals yet.</p>
+                    <x-admin.empty-state icon="wallet" title="No withdrawals yet" text="When the owner asks for their available balance, the request waits in Payouts → Requests for you." />
                 @else
                     <x-admin.table min="min-w-[40rem]">
                         <x-slot:head><th scope="col">Requested</th><th scope="col">Withdrawal</th><th scope="col">Status</th><th scope="col">Method</th><th scope="col" class="text-right">Amount</th></x-slot:head>

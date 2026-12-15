@@ -292,11 +292,19 @@ function showLoadingBar() {
  * That covers a link, Cancel, another form on the page (a photo button, a block, Publish, Trash) and closing the
  * tab. Saving the form itself never asks. A form that came back with errors starts as unsaved: what is typed
  * there isn't saved yet. Controls that belong to another form (form="…", e.g. a photo's description) don't count.
+ * Other forms with typed text join in with `data-guard` (10.B.6).
  */
 function guardUnsavedChanges() {
-    const form = document.querySelector('[data-form-actions], [data-form-bar]')?.closest('form');
-    if (!(form instanceof HTMLFormElement)) return;
+    const forms = new Set();
+    const record = document.querySelector('[data-form-actions], [data-form-bar]')?.closest('form');
+    if (record instanceof HTMLFormElement) forms.add(record);
+    // 10.B.6: smaller forms that hold typed text (a reply, a booking's notes) opt in with data-guard.
+    document.querySelectorAll('form[data-guard]').forEach((form) => forms.add(form));
+    forms.forEach(guardForm);
+}
 
+/** @param {HTMLFormElement} form */
+function guardForm(form) {
     // Errors of the form's own fields only: a failed block add shows its errors inside the boat form's area too.
     let unsaved = [...form.querySelectorAll('[data-field-error]')].some((error) => {
         const field = error instanceof HTMLElement ? fieldFor(error) : null;

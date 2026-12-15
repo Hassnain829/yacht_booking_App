@@ -112,7 +112,7 @@ class PlatformFinanceTest extends TestCase
         $this->assertSame([97000, 0, 40000, 57000], [$position['balance']->availableCents, $position['balance']->pendingCents, $position['owed']['total'], $position['payable']]);
         $month = $response->viewData('month');
         $this->assertSame([100000, 0, 3000, 40000, 57000, 'May 2027'], [$month['collected'], $month['refunded'], $month['fees'], $month['owners'], $month['platform'], $month['label']]);
-        $response->assertSee('$970.00')->assertSee('$400.00')->assertSee('$570.00')->assertSee('Pay out my share')->assertSee('No payouts yet.');
+        $response->assertSee('$970.00')->assertSee('$400.00')->assertSee('$570.00')->assertSee('Pay out my share')->assertSee('No payouts to your bank yet');
 
         // A withdrawal being sent is still owed (it's still in the balance); one paid out isn't.
         $payout = app(WithdrawalService::class)->request($this->owner, 10000, (string) Str::uuid());

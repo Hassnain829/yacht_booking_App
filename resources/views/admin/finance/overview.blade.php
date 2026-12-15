@@ -103,7 +103,7 @@
 
     <x-admin.card title="Payouts to your bank" flush class="mt-6 scroll-mt-24" id="platform-payouts">
         @if ($payouts->isEmpty())
-            <p class="p-8 text-center text-sm text-navy-500">No payouts yet.</p>
+            <x-admin.empty-state icon="landmark" title="No payouts to your bank yet" text="When your share is available, “Pay out my share” sends it to the bank account set in your Stripe Dashboard." />
         @else
             <x-admin.table min="min-w-[36rem]">
                 <x-slot:head><th scope="col">Sent</th><th scope="col">Status</th><th scope="col">Arrives</th><th scope="col">By</th><th scope="col" class="text-right">Amount</th></x-slot:head>

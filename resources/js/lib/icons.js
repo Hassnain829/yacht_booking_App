@@ -148,6 +148,10 @@ import {
     Ban,
     RotateCcw,
     MailX,
+    Archive,
+    Reply,
+    UserCheck,
+    UserX,
     Expand,
 } from 'lucide';
 
@@ -177,6 +181,10 @@ export const icons = {
     Ban,
     RotateCcw,
     MailX,
+    Archive,
+    Reply,
+    UserCheck,
+    UserX,
     ClockPlus,
     AlarmClock,
     BellRing,

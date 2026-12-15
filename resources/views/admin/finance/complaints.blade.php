@@ -20,6 +20,13 @@
 @section('content')
     <x-admin.page-header title="Complaints" description="Guest reports about a trip (sent within {{ $windowHours }} hours after it). While a report is open, that trip's owner earnings are on hold." />
 
+    <x-admin.guide class="mt-6" :steps="[
+        'A guest reports a problem from their trip page within '.$windowHours.' hours after the trip. That trip’s owner earnings go on hold at once.',
+        'The owner can answer from their dashboard. Read both sides and look at the guest’s photos.',
+        'Resolve it: no action, a deduction from the owner, a refund to the guest, both, or reject. A problem with our own captain comes out of the captain’s pay, not the owner’s.',
+        'Your message is emailed to the guest and the owner. The held earnings go back to pending and are released with the trip.',
+    ]" />
+
     <nav class="no-scrollbar mt-6 flex gap-1 overflow-x-auto rounded-full bg-white p-1 text-xs font-bold shadow-xs ring-1 ring-navy-100 sm:inline-flex" aria-label="Show">
         @foreach ($tabs as $key => [$label, $badge])
             <a href="{{ route('admin.complaints.index', ['tab' => $key]) }}" @class(['inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2', 'bg-navy-950 text-white' => $tab === $key, 'text-navy-500 hover:text-navy-950' => $tab !== $key]) @if ($tab === $key) aria-current="page" @endif>
@@ -88,9 +95,8 @@
                 @endif
             </article>
         @empty
-            <div class="rounded-2xl border-2 border-dashed border-navy-200 bg-white px-6 py-12 text-center">
-                <p class="font-bold text-navy-950">{{ $tab === 'open' ? 'No open complaints' : 'No closed complaints yet' }}</p>
-                <p class="mt-1 text-sm text-navy-500">Guests can report a problem from their trip page for {{ $windowHours }} hours after the trip.</p>
+            <div class="rounded-2xl border-2 border-dashed border-navy-200 bg-white">
+                <x-admin.empty-state :icon="$tab === 'open' ? 'circle-check' : 'archive'" :title="$tab === 'open' ? 'No open complaints' : 'No closed complaints yet'" text="Guests can report a problem from their trip page for {{ $windowHours }} hours after the trip." />
             </div>
         @endforelse
     </div>

@@ -14,14 +14,14 @@
     $end = $booking->ends_at->setTimezone($tz);
     $boat = $booking->boat;
     $facts = [
-        ['Date', $start->format('l, F j, Y')],
-        ['Time', $start->format('g:i A').' – '.$end->format('g:i A').' ('.$booking->hours.' '.Str::plural('hour', $booking->hours).')'],
-        ['Boat', ($boat?->title ?? '—').($boat?->ownership === App\Enums\BoatOwnership::Owner ? ' (owner boat)' : ' (house boat)')],
-        ['Experience', $booking->experience?->name ?? 'Private charter'],
-        ['Guests', $booking->guests],
-        ['Departure', $boat?->harbor?->name ?? '—'],
-        ['Booked', $booking->created_at->setTimezone($tz)->format('M j, Y g:i A').' · '.ucfirst($booking->source)],
-        ['Policy', $booking->policy_snapshot['name'] ?? '—'],
+        ['Date', $start->format('l, F j, Y'), 'calendar-days'],
+        ['Time', $start->format('g:i A').' – '.$end->format('g:i A').' ('.$booking->hours.' '.Str::plural('hour', $booking->hours).')', 'clock'],
+        ['Boat', ($boat?->title ?? '—').($boat?->ownership === App\Enums\BoatOwnership::Owner ? ' (owner boat)' : ' (house boat)'), 'sailboat'],
+        ['Experience', $booking->experience?->name ?? 'Private charter', 'sparkles'],
+        ['Guests', $booking->guests, 'users'],
+        ['Departure', $boat?->harbor?->name ?? '—', 'map-pin'],
+        ['Booked', $booking->created_at->setTimezone($tz)->format('M j, Y g:i A').' · '.ucfirst($booking->source), 'receipt-text'],
+        ['Policy', $booking->policy_snapshot['name'] ?? '—', 'shield-check'],
     ];
     $sensitiveErrors = $errors->getBag('sensitive');
     $dialogError = fn (string $dialog, string $field) => old('dialog') === $dialog ? $sensitiveErrors->first($field) : null;
@@ -46,12 +46,30 @@
         </x-slot:actions>
     </x-admin.page-header>
 
-    <div class="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    {{-- 10.B.6: the one thing to do next (App\Support\Admin\BookingNextStep) and where the trip stands. --}}
+    <x-admin.next-step class="mt-6" :tone="$next['tone']" :icon="$next['icon']" :title="$next['title']" :action="$next['action']" :href="$next['href']" :modal="$next['modal']">{{ $next['text'] }}</x-admin.next-step>
+
+    <ol class="mt-4 grid grid-cols-5 gap-1.5 sm:gap-2" aria-label="Trip progress">
+        @foreach ($progress as $step)
+            <li class="min-w-0">
+                <span @class(['block h-1.5 rounded-full', 'bg-emerald-500' => $step['state'] === 'done', 'bg-brass-400' => $step['state'] === 'current', 'bg-red-400' => $step['state'] === 'stopped', 'bg-navy-100' => $step['state'] === 'todo'])></span>
+                <span @class(['mt-1.5 flex items-center gap-1 truncate text-[11px] font-bold sm:text-xs', 'text-emerald-700' => $step['state'] === 'done', 'text-navy-950' => $step['state'] === 'current', 'text-red-600' => $step['state'] === 'stopped', 'text-navy-400' => $step['state'] === 'todo'])>
+                    @if ($step['state'] === 'done')<i data-lucide="check" class="hidden h-3.5 w-3.5 shrink-0 sm:block"></i>@endif
+                    {{ $step['label'] }}<span class="sr-only"> — {{ ['done' => 'done', 'current' => 'next', 'stopped' => 'stopped here', 'todo' => 'to come'][$step['state']] }}</span>
+                </span>
+            </li>
+        @endforeach
+    </ol>
+
+    <div class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div class="min-w-0 space-y-6">
             <x-admin.card title="Trip">
-                <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-                    @foreach ($facts as [$label, $value])
-                        <div><dt class="text-xs font-bold uppercase tracking-[0.15em] text-navy-400">{{ $label }}</dt><dd class="mt-1 text-sm font-semibold text-navy-950">{{ $value }}</dd></div>
+                <dl class="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+                    @foreach ($facts as [$label, $value, $icon])
+                        <div class="flex min-w-0 gap-3">
+                            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-navy-50 text-brass-600"><i data-lucide="{{ $icon }}" class="h-4 w-4"></i></span>
+                            <div class="min-w-0"><dt class="text-[11px] font-bold uppercase tracking-[0.15em] text-navy-400">{{ $label }}</dt><dd class="mt-0.5 break-words text-sm font-semibold text-navy-950">{{ $value }}</dd></div>
+                        </div>
                     @endforeach
                 </dl>
                 @if ($booking->occasion || $booking->customer_notes)
@@ -261,7 +279,7 @@
                 @endif
             </x-admin.card>
 
-            <x-admin.card title="Refunds">
+            <x-admin.card title="Refunds" id="refunds" class="scroll-mt-24">
                 @forelse ($booking->refunds as $refund)
                     <div @class(['text-sm', 'mt-4 border-t border-navy-100 pt-4' => ! $loop->first])>
                         <div class="flex items-start justify-between gap-3">
@@ -295,7 +313,7 @@
             </x-admin.card>
 
             @if ($booking->disputes->isNotEmpty())
-                <x-admin.card title="Disputes">
+                <x-admin.card title="Disputes" id="disputes" class="scroll-mt-24">
                     @foreach ($booking->disputes as $dispute)
                         <div @class(['flex items-start justify-between gap-3 text-sm', 'mt-3 border-t border-navy-100 pt-3' => ! $loop->first])>
                             <div>

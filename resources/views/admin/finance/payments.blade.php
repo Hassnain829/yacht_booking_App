@@ -17,6 +17,13 @@
         <x-slot:actions><x-button :href="route('admin.payments.export', $query)" variant="outline" icon-left="download">Export CSV</x-button></x-slot:actions>
     </x-admin.page-header>
 
+    <x-admin.guide class="mt-6" :steps="[
+        'Guests pay in full at checkout; each card payment is listed here with its card fee. Click a row to open its booking.',
+        'Refunds are never sent from here: a guest’s online cancellation asks for one, and you approve or decline it on the booking’s page.',
+        'If a guest’s bank disputes a payment, it shows under Disputes and on the booking. Answer it in the Stripe dashboard before the evidence date.',
+        'Export CSV downloads the list as it is filtered, for your accountant.',
+    ]" />
+
     <div class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-admin.stat label="Collected in {{ $month['label'] }}" :value="money($month['collected'], 'always')" note="Card payments that went through" icon="credit-card" tone="dark" />
         <x-admin.stat label="Refunded" :value="money($month['refunded'], 'always')" note="Back to guests' cards this month" icon="undo-2" />
@@ -78,7 +85,14 @@
 
     <x-admin.card flush class="mt-6">
         @if ($records->isEmpty())
-            <p class="p-8 text-center text-sm text-navy-500">Nothing here{{ $filters['q'] !== '' || $filters['state'] || $filters['status'] || $filters['reason'] ? ' for these filters' : ' yet' }}.</p>
+            @php
+                $filtered = $filters['q'] !== '' || $filters['state'] || $filters['status'] || $filters['reason'];
+            @endphp
+            <x-admin.empty-state
+                :icon="$filtered ? 'search-x' : ['payments' => 'credit-card', 'refunds' => 'undo-2', 'disputes' => 'shield-check'][$tab]"
+                :title="$filtered ? 'Nothing matches these filters' : ['payments' => 'No card payments yet', 'refunds' => 'No refunds yet', 'disputes' => 'No disputes — good news'][$tab]"
+                :text="$filtered ? 'Try another search, or clear the filters.' : ['payments' => 'Each checkout payment shows here with its card, fee and status.', 'refunds' => 'Refunds are sent and approved from each booking’s page; they are listed here.', 'disputes' => 'If a guest’s bank disputes a payment, Stripe tells us and it shows here and on the booking.'][$tab]"
+                :clear="$filtered ? route('admin.payments.index', ['tab' => $tab]) : null" />
         @elseif ($tab === 'refunds')
             <x-admin.table>
                 <x-slot:head>
@@ -91,7 +105,7 @@
                     <x-admin.sort column="amount" label="Amount" :sort="$sort" :dir="$dir" />
                 </x-slot:head>
                 @foreach ($records as $r)
-                    <tr>
+                    <tr @if ($r->booking) data-href="{{ route('admin.bookings.show', $r->booking->reference) }}" @endif>
                         <td class="whitespace-nowrap">{{ $r->created_at->setTimezone($tz)->format('M j, g:i A') }}</td>
                         <td>@if ($r->booking)<a href="{{ route('admin.bookings.show', $r->booking->reference) }}" class="font-mono text-xs font-bold text-navy-950 hover:underline">{{ $r->booking->reference }}</a>@endif</td>
                         <td>{{ $guest($r->booking) }}</td>
@@ -106,7 +120,7 @@
             <x-admin.table>
                 <x-slot:head><th scope="col">Opened</th><th scope="col">Booking</th><th scope="col">Reason</th><th scope="col">Status</th><th scope="col">Evidence due</th><th scope="col" class="text-right">Amount</th></x-slot:head>
                 @foreach ($records as $d)
-                    <tr>
+                    <tr @if ($d->booking) data-href="{{ route('admin.bookings.show', $d->booking->reference) }}" @endif>
                         <td class="whitespace-nowrap">{{ $d->created_at->setTimezone($tz)->format('M j, Y') }}</td>
                         <td>@if ($d->booking)<a href="{{ route('admin.bookings.show', $d->booking->reference) }}" class="font-mono text-xs font-bold text-navy-950 hover:underline">{{ $d->booking->reference }}</a>@else<span class="text-navy-300">—</span>@endif</td>
                         <td>{{ ucfirst(str_replace('_', ' ', (string) $d->reason)) }}</td>
@@ -129,7 +143,7 @@
                 </x-slot:head>
                 @foreach ($records as $p)
                     @php([$state, $tone] = App\Http\Controllers\Admin\PaymentController::state($p))
-                    <tr>
+                    <tr @if ($p->booking) data-href="{{ route('admin.bookings.show', $p->booking->reference) }}" @endif>
                         <td class="whitespace-nowrap">{{ ($p->paid_at ?? $p->created_at)->setTimezone($tz)->format('M j, g:i A') }}</td>
                         <td>@if ($p->booking)<a href="{{ route('admin.bookings.show', $p->booking->reference) }}" class="font-mono text-xs font-bold text-navy-950 hover:underline">{{ $p->booking->reference }}</a>@endif</td>
                         <td>{{ $guest($p->booking) }}</td>

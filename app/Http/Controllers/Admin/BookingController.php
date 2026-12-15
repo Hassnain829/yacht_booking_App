@@ -19,6 +19,7 @@ use App\Services\CancellationPolicyService;
 use App\Services\CaptainEligibility;
 use App\Services\ReceiptService;
 use App\Services\SettingsService;
+use App\Support\Admin\BookingNextStep;
 use App\Support\Admin\ListQuery;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -127,12 +128,15 @@ class BookingController extends Controller
             && $booking->starts_at->isFuture() && $booking->captain_source === CaptainSource::Platform;
         $canRefund = request()->user()->can('issue-refunds');
         $cancellable = $canRefund && $booking->status === BookingStatus::Confirmed && $booking->ends_at->isFuture();
+        $refundable = $policy->refundableCents($booking);
 
         return view('admin.bookings.show', [
             'booking' => $booking,
+            'next' => BookingNextStep::for($booking, $staffable, $canRefund, $refundable),
+            'progress' => BookingNextStep::progress($booking),
             'targets' => $bookings->adminTargets($booking),
             'money' => [
-                'refundable' => $policy->refundableCents($booking),
+                'refundable' => $refundable,
                 'fee' => $policy->feeToKeep($booking),
                 'card_fee' => $policy->cardFeeCents($booking),
                 'preview' => $cancellable ? $policy->preview($booking) : null,

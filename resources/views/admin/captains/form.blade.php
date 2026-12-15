@@ -41,6 +41,24 @@
             ]" />
         </div>
     @else
+        @php
+            // 10.B.6: the one thing to do next with this captain (the cards below hold the forms).
+            $next = match (true) {
+                ! $editing => null,
+                $pending => ['warning', 'user-check', 'Decide on '.$captain->name.'’s application', 'Check the license document, then approve (with their pay rate) or don’t approve. They are emailed either way.', null],
+                (bool) $changes => ['warning', 'file-pen-line', 'Review the license changes', 'The captain sent a new license. Nothing changes until you approve it.', '#license-review'],
+                $captain->licenseExpired() => ['danger', 'circle-alert', 'The license has expired', 'They can’t get offers or be given trips until it is renewed. Update the license below once they send the new one.', null],
+                $captain->user_id === null => ['info', 'send', 'Invite '.$captain->name.' to their captain dashboard', 'Without a login they can’t get trip offers or see their trips.', '#account'],
+                $captain->application_status === CaptainApplicationStatus::Rejected => ['muted', 'user-x', 'Not approved', 'Their application wasn’t approved, so they can’t take trips.', null],
+                ! $captain->is_active => ['muted', 'circle-pause', 'Inactive', 'They can’t be given trips. Tick Active under Pay and status to bring them back.', null],
+                $captain->licenseExpiresSoon() => ['warning', 'alarm-clock', 'The license expires '.$captain->license_expires_on->format('M j, Y'), 'Ask them to renew it and send the new one from their dashboard.', null],
+                default => ['success', 'circle-check', 'Ready for trips', 'Approved, active and licensed: they get offers for trips they are free for.', null],
+            };
+        @endphp
+        @if ($next)
+            <x-admin.next-step class="mt-6" :tone="$next[0]" :icon="$next[1]" :title="$next[2]" :action="$next[4] ? ['#account' => 'Send the invite', '#license-review' => 'Review the changes'][$next[4]] : null" :href="$next[4]">{{ $next[3] }}</x-admin.next-step>
+        @endif
+
         @if ($pending)
             <x-admin.card title="Captain application" class="mt-6">
                 <p class="text-sm text-navy-600">{{ $captain->name }} ({{ $captain->user?->email }}) applied on {{ $captain->created_at->timezone($tz)->format('M j, Y') }}. Check the license document below before you decide; they are emailed either way.</p>

@@ -43,7 +43,7 @@ class AdminPagesTest extends TestCase
             'captains' => ['/admin/captains', 'Captains', 'Add a captain'],
             'add captain' => ['/admin/captains/create', 'Captains', 'Passengers allowed'],
             'users' => ['/admin/users', 'Users', 'Everyone'],
-            'inbox' => ['/admin/inbox', 'Inbox', 'No messages here.'], // real since 9.1 (Phase9/InboxTest)
+            'inbox' => ['/admin/inbox', 'Inbox', 'You’re all caught up'], // real since 9.1 (Phase9/InboxTest)
             'payouts' => ['/admin/payouts', 'Payouts', 'No withdrawals waiting'],
             'payments' => ['/admin/payments', 'Payments', 'Card payments, refunds and disputes'],
             'complaints' => ['/admin/complaints', 'Complaints', 'No open complaints'], // real since 7.4: Phase7/ComplaintTest

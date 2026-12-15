@@ -145,6 +145,7 @@ A Laravel 13 app for **chicagoyachtbooking.com**, a yacht charter marketplace. C
    - Every admin create or edit writes the audit log with `AuditService::changes()` (only the fields that changed). Other admin writes use the `admin` limiter.
    - Admin lists read their query string through `App\Support\Admin\ListQuery`. Plain-text fields use `App\Rules\PlainText` (HTML is refused).
    - Admin lists (10.B.3): a record row is `<tr data-href="{{ url }}">` (the whole row opens it; keep the row's own link), and an empty list uses `<x-admin.empty-row>` (what is going on + the next step).
+   - Admin detail pages (10.B.6): a record's page opens with `<x-admin.next-step>` (the one thing to do next, worked out read-only — e.g. `App\Support\Admin\BookingNextStep`); a list page can explain itself with `<x-admin.guide :steps>`; an empty section outside a table uses `<x-admin.empty-state>`. A form with typed text that isn't a record form gets `data-guard` (asks before leaving).
    - Admin forms (10.B.5): a field that shows on the website gets a length that fits there (a constant on its FormRequest, `maxlength` + `data-counter` on the field) and the form has `<x-admin.on-website>` saying where the record shows. A new public use of a field → update that box.
    - The website's promo bar is a promo code's `in_promo_bar` + `promo_bar_text` (Admin → Promo codes, one at a time), read through `App\Support\PromoBar` — never config.
    - A new admin record screen reuses the 3.4 building blocks:

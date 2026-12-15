@@ -17,6 +17,13 @@
         @endif
     </x-admin.page-header>
 
+    <x-admin.guide class="mt-6" :steps="[
+        'Messages from the website’s contact form arrive under New, and the business email gets a copy.',
+        'Open one to read it and reply: your reply is emailed from the business address and the message moves to Replied.',
+        'Close it when the conversation is done. Bots caught by the spam check go to Spam and get nothing.',
+        'Newsletter lists the people who confirmed their email. Export CSV to send a newsletter from your mail tool.',
+    ]" />
+
     <nav class="no-scrollbar mt-6 flex gap-1 overflow-x-auto rounded-full bg-white p-1 text-xs font-bold shadow-xs ring-1 ring-navy-100 sm:inline-flex" aria-label="Show">
         @foreach ($tabs as $key => [$label, $badge])
             <a href="{{ route('admin.inbox.index', ['tab' => $key]) }}" @class(['inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2', 'bg-navy-950 text-white' => $tab === $key, 'text-navy-500 hover:text-navy-950' => $tab !== $key]) @if ($tab === $key) aria-current="page" @endif>
@@ -40,7 +47,16 @@
 
     <x-admin.card flush class="mt-6">
         @if ($records->isEmpty())
-            <p class="p-10 text-center text-sm text-navy-500">{{ $tab === 'subscribers' ? 'No subscribers yet.' : 'No messages here.' }}</p>
+            @php
+                [$emptyIcon, $emptyTitle, $emptyText] = match (true) {
+                    $q !== '' => ['search-x', 'Nothing matches “'.$q.'”', 'Try a name, an email or fewer words.'],
+                    $tab === 'subscribers' => ['mail', 'No subscribers yet', 'People join from the newsletter box in the website’s footer and confirm by email. Only confirmed addresses are listed.'],
+                    $tab === 'new' => ['inbox', 'You’re all caught up', 'New messages from the contact form land here. You get an email for each one too.'],
+                    $tab === 'spam' => ['ban', 'No spam', 'Messages caught by the spam check, or that you mark as spam, are kept here.'],
+                    default => ['inbox', 'No messages here', 'Messages move between the tabs as you open, answer and close them.'],
+                };
+            @endphp
+            <x-admin.empty-state :icon="$emptyIcon" :title="$emptyTitle" :text="$emptyText" :clear="$q !== '' ? route('admin.inbox.index', ['tab' => $tab]) : null" />
         @elseif ($tab === 'subscribers')
             <ul class="divide-y divide-navy-100">
                 @foreach ($records as $s)

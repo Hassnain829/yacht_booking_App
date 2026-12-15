@@ -30,11 +30,17 @@
             <x-admin.stat label="Paid" :value="money($balances['paid'], 'always')" note="Recorded so far" icon="badge-dollar-sign" />
         </div>
 
+        @if ($balances['available'] > 0)
+            <x-admin.next-step class="mt-6" icon="banknote" :title="'You owe '.$captain->name.' '.money($balances['available'], 'always')" action="Record a payment" modal="pay-modal">Send it by bank transfer from the business account first, then record it here with the transfer’s reference. The captain is emailed.</x-admin.next-step>
+        @else
+            <x-admin.next-step class="mt-6" tone="success" icon="circle-check" title="Nothing owed right now">{{ $balances['pending'] > 0 ? money($balances['pending'], 'always').' becomes owed as their trips are released.' : 'New trips add their pay here once they have run.' }}</x-admin.next-step>
+        @endif
+
         <div class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
             <div class="min-w-0 space-y-6">
                 <x-admin.card title="Statement" flush>
                     @if ($statement->isEmpty())
-                        <p class="p-8 text-center text-sm text-navy-500">No entries yet. A trip's pay is added when the trip has run.</p>
+                        <x-admin.empty-state icon="receipt-text" title="No entries yet" text="A trip’s pay (and any gratuity) is added when the trip has run." />
                     @else
                         <x-admin.table min="min-w-[34rem]">
                             <x-slot:head><th scope="col">Date</th><th scope="col">Entry</th><th scope="col">Status</th><th scope="col" class="text-right">Amount</th></x-slot:head>
@@ -52,7 +58,7 @@
 
                 <x-admin.card title="Payments recorded" flush>
                     @if ($payments->isEmpty())
-                        <p class="p-8 text-center text-sm text-navy-500">No payments yet.</p>
+                        <x-admin.empty-state icon="banknote" title="No payments recorded yet" text="Send the money by bank transfer, then record it here with “Record a payment”." />
                     @else
                         <x-admin.table min="min-w-[32rem]">
                             <x-slot:head><th scope="col">Paid</th><th scope="col">Payment</th><th scope="col">Bank reference</th><th scope="col" class="text-right">Amount</th></x-slot:head>
