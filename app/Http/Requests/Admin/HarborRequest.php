@@ -16,6 +16,16 @@ use Illuminate\Validation\Rule;
  */
 class HarborRequest extends FormRequest
 {
+    /** Limits that keep the website's design intact (10.B.5; the live data was checked to fit). */
+    public const NAME_MAX = 40;
+
+    public const AREA_MAX = 40;
+
+    public const NOTES_MAX = 160;
+
+    /** @var array{0: int, 1: int} */
+    public const IMAGE_MIN = [1200, 800];
+
     public function authorize(): bool
     {
         $harbor = $this->route('harbor');
@@ -41,18 +51,19 @@ class HarborRequest extends FormRequest
         $harbor = $this->route('harbor');
 
         return [
-            'name' => ['required', 'string', 'max:120', new PlainText],
+            // 10.B.5: lengths that fit where they show (the About list, the footer, yacht pages).
+            'name' => ['required', 'string', 'max:'.self::NAME_MAX, new PlainText],
             'slug' => ['required', 'string', 'max:80', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('harbors', 'slug')->ignore($harbor instanceof Harbor ? $harbor->getKey() : null)],
-            'area' => ['nullable', 'string', 'max:120', new PlainText],
+            'area' => ['nullable', 'string', 'max:'.self::AREA_MAX, new PlainText],
             'address' => ['nullable', 'string', 'max:255', new PlainText],
             'map_query' => ['nullable', 'string', 'max:255', new PlainText],
-            'notes' => ['nullable', 'string', 'max:1000', new PlainText],
+            'notes' => ['nullable', 'string', 'max:'.self::NOTES_MAX, new PlainText],
             'lat' => ['nullable', 'required_with:lng', 'numeric', 'between:-90,90', 'decimal:0,6'],
             'lng' => ['nullable', 'required_with:lat', 'numeric', 'between:-180,180', 'decimal:0,6'],
             'is_active' => ['required', 'boolean'],
             'owners_can_list' => ['required', 'boolean'],
             'sort' => ['required', 'integer', 'min:0', 'max:9999'],
-            'image' => ['nullable', SafeUpload::image()],
+            'image' => ['nullable', SafeUpload::image(minWidth: self::IMAGE_MIN[0], minHeight: self::IMAGE_MIN[1])], // the About page shows it large
             'remove_image' => ['nullable', 'boolean'],
         ];
     }
@@ -67,6 +78,9 @@ class HarborRequest extends FormRequest
             'slug.regex' => 'Use lowercase letters, numbers and single dashes only, e.g. "navy-pier".',
             'slug.required' => 'Please enter a name, so the web address can be made from it.',
             'lat.required_with' => 'Enter both latitude and longitude, or neither.',
+            'name.max' => 'Keep the name to '.self::NAME_MAX.' characters — it shows in the footer and on yacht pages.',
+            'area.max' => 'Keep the area to '.self::AREA_MAX.' characters.',
+            'notes.max' => 'Keep the boarding notes to '.self::NOTES_MAX.' characters — two short lines for guests.',
             'lng.required_with' => 'Enter both latitude and longitude, or neither.',
         ];
     }

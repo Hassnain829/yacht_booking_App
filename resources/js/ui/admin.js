@@ -150,6 +150,55 @@ export function initAdminPage() {
         revealFirstError();
     }
     guardUnsavedChanges();
+    showCounters();
+}
+
+/**
+ * Live counters under fields whose length is limited because of how they show on the website (10.B.5):
+ *  - `data-counter` on an input / textarea with `maxlength` → "23 / 40", amber near the limit, red at it;
+ *  - `data-counter-soft="160"` → also says when only the first 160 characters show on the site;
+ *  - `data-counter-lines="8" data-counter-line-max="40"` (one item per line) → "3 / 8 items", and which line is too long.
+ * Display only: the server checks the same limits.
+ */
+function showCounters() {
+    document.querySelectorAll('[data-counter], [data-counter-lines]').forEach((field) => {
+        if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || field.dataset.counterBound) return;
+        field.dataset.counterBound = '1';
+        const max = field.maxLength > 0 ? field.maxLength : 0;
+        const soft = Number(field.dataset.counterSoft || 0);
+        const lines = Number(field.dataset.counterLines || 0);
+        const lineMax = Number(field.dataset.counterLineMax || 0);
+        const out = document.createElement('p');
+        out.className = 'mt-1 text-right text-[11px] font-semibold';
+        out.setAttribute('aria-live', 'polite');
+        (field.parentElement?.classList.contains('relative') ? field.parentElement : field).after(out);
+
+        const paint = () => {
+            let text;
+            let tone;
+            if (lines > 0) {
+                const items = field.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+                const tooLong = lineMax > 0 ? items.findIndex((line) => line.length > lineMax) : -1;
+                if (items.length > lines) [text, tone] = [`${items.length} / ${lines} items — remove ${items.length - lines}`, 'red'];
+                else if (tooLong >= 0) [text, tone] = [`Line ${tooLong + 1} is longer than ${lineMax} characters`, 'red'];
+                else [text, tone] = [`${items.length} / ${lines} items`, items.length === lines ? 'amber' : 'muted'];
+            } else {
+                const length = field.value.length;
+                text = max > 0 ? `${length} / ${max}` : String(length);
+                tone = max > 0 && length >= max ? 'red' : max > 0 && length >= max * 0.9 ? 'amber' : 'muted';
+                if (soft > 0 && length > soft) {
+                    text += ` — guests see the first ${soft}`;
+                    tone = tone === 'red' ? 'red' : 'amber';
+                }
+            }
+            out.textContent = text;
+            out.classList.toggle('text-navy-400', tone === 'muted');
+            out.classList.toggle('text-amber-700', tone === 'amber');
+            out.classList.toggle('text-red-600', tone === 'red');
+        };
+        field.addEventListener('input', paint);
+        paint();
+    });
 }
 
 /**

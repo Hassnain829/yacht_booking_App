@@ -388,6 +388,14 @@
                     </div>
                 </x-admin.card>
 
+                <x-admin.on-website :link="$editing && $boat->status === BoatStatus::Published ? route('yachts.show', $boat->slug) : null" note="Only a live boat shows on the website; with booking turned off it shows as “Unavailable”. Its photos are always its own." :places="[
+                    ['sailboat', 'Its yacht page', 'Everything: photos, title, description, highlights, specs, features, harbor, prices and the booking card.'],
+                    ['list-checks', 'Yachts (the fleet)', 'Its card — cover photo, title, type, length, guests, harbor, price — and the comparison table.'],
+                    ['layout-dashboard', 'Home page', 'Its card in “Our fleet” (featured boats come first).'],
+                    ['sparkles', 'Experiences page', 'Its cover photo and name under each experience it offers.'],
+                    ['credit-card', 'Checkout and emails', 'Its name, cover photo and harbor on the trip summary and the guest\'s emails.'],
+                ]" />
+
                 <x-admin.form-actions :submit="$editing ? 'Save changes' : 'Add boat'" :cancel="route('admin.boats.index')" />
 
                 @if ($editing)

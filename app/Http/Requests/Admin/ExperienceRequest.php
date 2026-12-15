@@ -23,6 +23,20 @@ use Illuminate\Validation\Validator;
  */
 class ExperienceRequest extends FormRequest
 {
+    /** Limits that keep the website's design intact (10.B.5; the live data was checked to fit). */
+    public const NAME_MAX = 40;
+
+    public const TAGLINE_MAX = 70;
+
+    public const DESCRIPTION_MAX = 450;
+
+    public const INCLUDES_MAX = 8;
+
+    public const INCLUDE_ITEM_MAX = 40;
+
+    /** @var array{0: int, 1: int} */
+    public const IMAGE_MIN = [1600, 1000];
+
     use PreparesSlug;
 
     public function authorize(): bool
@@ -49,15 +63,16 @@ class ExperienceRequest extends FormRequest
         $experience = $this->route('experience');
 
         return [
-            'name' => ['required', 'string', 'max:120', new PlainText],
+            // 10.B.5: lengths that fit where they show (menus, the footer, the Experiences page chapter).
+            'name' => ['required', 'string', 'max:'.self::NAME_MAX, new PlainText],
             'slug' => ['required', 'string', 'max:80', self::SLUG_RULE, Rule::unique('experiences', 'slug')->ignore($experience instanceof Experience ? $experience->getKey() : null)],
             'category' => ['required', 'string', Rule::in(array_keys($this->categories()))],
             'icon' => ['required', 'string', Rule::in(IconNames::PICKER)],
-            'tagline' => ['nullable', 'string', 'max:255', new PlainText],
-            'description' => ['nullable', 'string', 'max:5000', new PlainText],
+            'tagline' => ['nullable', 'string', 'max:'.self::TAGLINE_MAX, new PlainText],
+            'description' => ['nullable', 'string', 'max:'.self::DESCRIPTION_MAX, new PlainText],
             'includes_text' => ['nullable', 'string', 'max:3000'],
-            'includes' => ['array', 'max:12'],
-            'includes.*' => ['string', 'max:120', 'distinct', new PlainText],
+            'includes' => ['array', 'max:'.self::INCLUDES_MAX],
+            'includes.*' => ['string', 'max:'.self::INCLUDE_ITEM_MAX, 'distinct', new PlainText],
             // The departure window, on the boats' start-time grid (4.2): 05:00 … 22:00, every half hour.
             'departs_from' => ['required', 'string', Rule::in(StartTimes::grid())],
             'departs_until' => ['required', 'string', Rule::in(StartTimes::grid())],
@@ -72,7 +87,7 @@ class ExperienceRequest extends FormRequest
             'sort' => ['required', 'integer', 'min:0', 'max:9999'],
             'seo_title' => ['nullable', 'string', 'max:120', new PlainText],
             'seo_description' => ['nullable', 'string', 'max:255', new PlainText],
-            'image' => ['nullable', SafeUpload::image()],
+            'image' => ['nullable', SafeUpload::image(minWidth: self::IMAGE_MIN[0], minHeight: self::IMAGE_MIN[1])], // shown large on the Experiences page
             'remove_image' => ['nullable', 'boolean'],
         ];
     }
@@ -87,8 +102,11 @@ class ExperienceRequest extends FormRequest
             'departs_until.required' => 'Choose the last departure time.',
             'departs_from.in' => 'Departures are on the hour or half hour, from 5:00 AM to 10:00 PM (the times boats depart at).',
             'departs_until.in' => 'Departures are on the hour or half hour, from 5:00 AM to 10:00 PM (the times boats depart at).',
-            'includes.max' => 'List at most 12 included items.',
-            'includes.*.max' => 'Each included item can be at most 120 characters.',
+            'includes.max' => 'List at most '.self::INCLUDES_MAX.' included items, so the list stays easy to read.',
+            'includes.*.max' => 'Keep each included item to '.self::INCLUDE_ITEM_MAX.' characters.',
+            'name.max' => 'Keep the name to '.self::NAME_MAX.' characters — it shows in menus and the footer.',
+            'tagline.max' => 'Keep the tagline to '.self::TAGLINE_MAX.' characters.',
+            'description.max' => 'Keep the description to '.self::DESCRIPTION_MAX.' characters — about four lines on the Experiences page.',
             'season_ends_on.after_or_equal' => 'The season must end on or after its first day.',
             'season_starts_on.required_with' => 'Enter both season dates, or neither.',
             'season_ends_on.required_with' => 'Enter both season dates, or neither.',

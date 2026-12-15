@@ -38,8 +38,8 @@
             <div class="min-w-0 space-y-6 lg:col-span-2">
                 <x-admin.card title="Details">
                     <div class="grid gap-5 sm:grid-cols-2">
-                        <x-form.input name="name" label="Name" :value="$addon->name" required maxlength="120" placeholder="e.g. Champagne toast" class="sm:col-span-2" />
-                        <x-form.input name="description" label="Short description" :value="$addon->description" maxlength="255" placeholder="e.g. Two bottles of Moët on ice" class="sm:col-span-2" />
+                        <x-form.input name="name" label="Name" :value="$addon->name" required :maxlength="App\Http\Requests\Admin\AddonRequest::NAME_MAX" data-counter placeholder="e.g. Champagne toast" class="sm:col-span-2" />
+                        <x-form.input name="description" label="Short description" :value="$addon->description" :maxlength="App\Http\Requests\Admin\AddonRequest::DESCRIPTION_MAX" data-counter placeholder="e.g. Two bottles of Moët on ice" hint="One line under the name on the checkout card." class="sm:col-span-2" />
                         <x-form.select name="icon" label="Icon" :options="$icons" :value="$addon->icon" required />
                         <x-form.input name="slug" label="Web address" :value="$addon->slug" maxlength="80" placeholder="made from the name" hint="Leave empty to make it from the name." />
                     </div>
@@ -61,6 +61,11 @@
                         <x-form.input name="sort" label="Order" type="number" :value="$addon->sort" required min="0" max="9999" hint="Lower numbers come first." />
                     </div>
                 </x-admin.card>
+
+                <x-admin.on-website note="Hidden or in the Trash, it shows nowhere and can't be added to bookings." :places="[
+                    ['credit-card', 'Checkout', 'Name, short description, icon and price in “Make it yours”.'],
+                    ['sparkles', 'Experiences page', 'Name and price in an experience\'s “Optional extras”, when it is one of its extras.'],
+                ]" />
 
                 <x-admin.form-actions :submit="$editing ? 'Save changes' : 'Add add-on'" :cancel="route('admin.addons.index')" />
 

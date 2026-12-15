@@ -208,11 +208,11 @@ class AdminHarborsTest extends TestCase
         $harbor = Harbor::factory()->create(['slug' => 'montrose-harbor', 'name' => 'Montrose Harbor']);
         $this->actingAs($this->admin);
 
-        $this->put("/admin/harbors/{$harbor->slug}", $this->fields(['image' => UploadedFile::fake()->image('a.jpg', 900, 600)]))->assertRedirect();
+        $this->put("/admin/harbors/{$harbor->slug}", $this->fields(['image' => UploadedFile::fake()->image('a.jpg', 1200, 800)]))->assertRedirect();
         $first = $harbor->fresh()->image_path;
         Storage::disk('public')->assertExists($first);
 
-        $this->put("/admin/harbors/{$harbor->slug}", $this->fields(['image' => UploadedFile::fake()->image('b.png', 900, 600)]))->assertRedirect();
+        $this->put("/admin/harbors/{$harbor->slug}", $this->fields(['image' => UploadedFile::fake()->image('b.png', 1200, 800)]))->assertRedirect();
         $second = $harbor->fresh()->image_path;
         $this->assertNotSame($first, $second);
         Storage::disk('public')->assertMissing($first);

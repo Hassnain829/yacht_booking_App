@@ -89,7 +89,7 @@
                         <x-form.input name="name" label="Full name" :value="$captain->name" required maxlength="120" class="sm:col-span-2" />
                         <x-form.input name="email" type="email" label="Email (the captain's own)" :value="$captain->email" required maxlength="254" hint="Trip offers and assignments go here." />
                         <x-form.input name="phone" type="tel" label="Phone" :value="$captain->phone" maxlength="30" />
-                        <x-form.textarea name="bio" label="Bio (guests see it)" :value="$captain->bio" rows="4" maxlength="2000" class="sm:col-span-2" />
+                        <x-form.textarea name="bio" label="Bio (guests see it)" :value="$captain->bio" rows="4" maxlength="2000" data-counter data-counter-soft="160" hint="The About page shows the first 160 characters." class="sm:col-span-2" />
                         <x-form.input name="years_experience" type="number" label="Years of experience" :value="$captain->years_experience" min="0" max="70" />
                         <x-form.input name="languages_text" label="Languages" :value="implode(', ', $captain->languages ?? [])" maxlength="200" placeholder="English, Spanish" hint="Separated by commas." :error="$errors->first('languages') ?: $errors->first('languages.*')" />
                         <x-form.input name="slug" label="Web address" :value="$captain->slug" maxlength="120" placeholder="made from the name" hint="Leave empty to make it from the name." class="sm:col-span-2" />
@@ -140,6 +140,11 @@
                         <x-form.input name="sort" label="Order" type="number" :value="$captain->sort" required min="0" max="9999" />
                     </div>
                 </x-admin.card>
+
+                <x-admin.on-website :link="$editing && $captain->is_public ? route('about') : null" note="On the About page only when “Show on the site” is on and the captain is approved and active (8 at most, in this order). Phone, email and license number never show." :places="[
+                    ['users', 'About page — Meet the crew', 'Name, photo, license type and years, and the first 160 characters of the bio.'],
+                    ['mail', 'Guests\' trip emails', 'Their name, once they are the captain of a guest\'s trip.'],
+                ]" />
 
                 <x-admin.form-actions :submit="$editing ? 'Save changes' : 'Add captain'" :cancel="route('admin.captains.index')" />
 

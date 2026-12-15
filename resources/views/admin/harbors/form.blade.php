@@ -39,11 +39,11 @@
             <div class="min-w-0 space-y-6 lg:col-span-2">
                 <x-admin.card title="Details">
                     <div class="grid gap-5 sm:grid-cols-2">
-                        <x-form.input name="name" label="Name" :value="$harbor->name" required maxlength="120" placeholder="e.g. Navy Pier" class="sm:col-span-2" />
-                        <x-form.input name="area" label="Area" :value="$harbor->area" maxlength="120" placeholder="e.g. Streeterville" />
+                        <x-form.input name="name" label="Name" :value="$harbor->name" required :maxlength="App\Http\Requests\Admin\HarborRequest::NAME_MAX" data-counter placeholder="e.g. Navy Pier" class="sm:col-span-2" />
+                        <x-form.input name="area" label="Area" :value="$harbor->area" :maxlength="App\Http\Requests\Admin\HarborRequest::AREA_MAX" data-counter placeholder="e.g. Streeterville" />
                         <x-form.input name="slug" label="Web address" :value="$harbor->slug" maxlength="80" placeholder="made from the name" hint="Lowercase letters, numbers and dashes. Leave empty to make it from the name." />
                         <x-form.input name="address" label="Street address" :value="$harbor->address" maxlength="255" class="sm:col-span-2" />
-                        <x-form.textarea name="notes" label="Boarding notes for guests" :value="$harbor->notes" rows="3" maxlength="1000" placeholder="e.g. Gate 3, follow the signs to Dock D." class="sm:col-span-2" />
+                        <x-form.textarea name="notes" label="Boarding notes for guests" :value="$harbor->notes" rows="3" :maxlength="App\Http\Requests\Admin\HarborRequest::NOTES_MAX" data-counter placeholder="e.g. Gate 3, follow the signs to Dock D." hint="Shown under the harbor's name on the About page, yacht pages and the booking confirmation." class="sm:col-span-2" />
                     </div>
                 </x-admin.card>
 
@@ -59,7 +59,7 @@
             <x-admin.form-aside>
                 <x-admin.card title="Photo">
                     <x-form.file name="image" label="{{ $harbor->image_path ? 'Replace the photo' : 'Photo' }}" :preview="$harbor->imageUrl()" :preview-alt="$harbor->name" remove-label="Remove the photo"
-                        hint="JPG, PNG, WEBP or GIF up to {{ (int) config('media.max_kb') / 1024 }} MB, at least {{ config('media.image.min_width') }} × {{ config('media.image.min_height') }} px. Saved as WebP; location data is removed." />
+                        hint="JPG, PNG, WEBP or GIF up to {{ (int) config('media.max_kb') / 1024 }} MB, at least {{ App\Http\Requests\Admin\HarborRequest::IMAGE_MIN[0] }} × {{ App\Http\Requests\Admin\HarborRequest::IMAGE_MIN[1] }} px — a real photo of the harbor, shown large on the About page. Saved as WebP; location data is removed." />
                 </x-admin.card>
 
                 <x-admin.card title="On the site">
@@ -69,6 +69,14 @@
                         <x-form.input name="sort" label="Order" type="number" :value="$harbor->sort" required min="0" max="9999" hint="Lower numbers come first." />
                     </div>
                 </x-admin.card>
+
+                <x-admin.on-website :link="$editing && $harbor->is_active ? route('about') : null" note="The public pages list a harbor only while it is shown and at least one boat on the site departs from it." :places="[
+                    ['info', 'About page', 'Name, area, boarding notes and photo in “Where we sail from”.'],
+                    ['sailboat', 'Yacht pages and the fleet', '“Departs …” with the boarding notes on each boat kept here, and the fleet\'s Harbor filter.'],
+                    ['list-checks', 'Footer', 'Name and area in the harbors row.'],
+                    ['mail', 'Booking confirmation and emails', 'Name, street address and notes as the meeting point.'],
+                    ['clipboard-check', 'List your boat', 'Offered as “where is your boat kept?” when “Owners keep boats here” is on.'],
+                ]" />
 
                 <x-admin.form-actions :submit="$editing ? 'Save changes' : 'Add harbor'" :cancel="route('admin.harbors.index')" />
 

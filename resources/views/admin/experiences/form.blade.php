@@ -7,6 +7,7 @@
     $chosenDays = old('weekdays') !== null ? array_map('intval', (array) old('weekdays')) : ($experience->allowed_weekdays ?? []);
     $days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     $box = 'flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold ring-1 ring-navy-200 has-[:checked]:bg-navy-950 has-[:checked]:text-white has-[:checked]:ring-navy-950';
+    $limits = App\Http\Requests\Admin\ExperienceRequest::class;
 @endphp
 
 @section('content')
@@ -42,13 +43,13 @@
             <div class="min-w-0 space-y-6 lg:col-span-2">
                 <x-admin.card title="Details">
                     <div class="grid gap-5 sm:grid-cols-2">
-                        <x-form.input name="name" label="Name" :value="$experience->name" required maxlength="120" placeholder="e.g. Sunset Skyline Cruise" class="sm:col-span-2" />
+                        <x-form.input name="name" label="Name" :value="$experience->name" required :maxlength="$limits::NAME_MAX" data-counter placeholder="e.g. Sunset Skyline Cruise" hint="Shows in menus, the footer and on the Experiences page — keep it short." class="sm:col-span-2" />
                         <x-form.select name="category" label="Category" :options="$categories" :value="$experience->category" required />
                         <x-form.select name="icon" label="Icon" :options="$icons" :value="$experience->icon" required hint="Shown on the experience cards." />
                         <x-form.input name="slug" label="Web address" :value="$experience->slug" maxlength="80" placeholder="made from the name" hint="Lowercase letters, numbers and dashes. Leave empty to make it from the name." class="sm:col-span-2" />
-                        <x-form.input name="tagline" label="Tagline" :value="$experience->tagline" maxlength="255" placeholder="e.g. Golden hour over Lake Michigan" class="sm:col-span-2" />
-                        <x-form.textarea name="description" label="Description" :value="$experience->description" rows="5" maxlength="5000" class="sm:col-span-2" />
-                        <x-form.textarea name="includes_text" label="What's included (one per line)" :value="implode(PHP_EOL, $experience->includes ?? [])" rows="5" maxlength="3000" placeholder="e.g. Golden-hour departure" hint="Up to 12 lines, one item per line." :error="$errors->first('includes') ?: $errors->first('includes.*')" class="sm:col-span-2" />
+                        <x-form.input name="tagline" label="Tagline" :value="$experience->tagline" :maxlength="$limits::TAGLINE_MAX" data-counter placeholder="e.g. Golden hour over Lake Michigan" hint="One line under the name on the Experiences page." class="sm:col-span-2" />
+                        <x-form.textarea name="description" label="Description" :value="$experience->description" rows="5" :maxlength="$limits::DESCRIPTION_MAX" data-counter hint="About four lines on the Experiences page." class="sm:col-span-2" />
+                        <x-form.textarea name="includes_text" label="What's included (one per line)" :value="implode(PHP_EOL, $experience->includes ?? [])" rows="5" maxlength="3000" :data-counter-lines="$limits::INCLUDES_MAX" :data-counter-line-max="$limits::INCLUDE_ITEM_MAX" placeholder="e.g. Golden-hour departure" hint="One item per line: up to {{ $limits::INCLUDES_MAX }} items, {{ $limits::INCLUDE_ITEM_MAX }} characters each." :error="$errors->first('includes') ?: $errors->first('includes.*')" class="sm:col-span-2" />
                     </div>
                 </x-admin.card>
 
@@ -111,16 +112,24 @@
             <x-admin.form-aside>
                 <x-admin.card title="Photo">
                     <x-form.file name="image" label="{{ $experience->image_path ? 'Replace the photo' : 'Photo' }}" :preview="$experience->imageUrl()" :preview-alt="$experience->name" remove-label="Remove the photo"
-                        hint="JPG, PNG, WEBP or GIF up to {{ (int) config('media.max_kb') / 1024 }} MB, at least {{ config('media.image.min_width') }} × {{ config('media.image.min_height') }} px. Saved as WebP; location data is removed." />
+                        hint="JPG, PNG, WEBP or GIF up to {{ (int) config('media.max_kb') / 1024 }} MB, at least {{ $limits::IMAGE_MIN[0] }} × {{ $limits::IMAGE_MIN[1] }} px — it is shown large on the Experiences page (wide photos work best). Saved as WebP; location data is removed." />
                 </x-admin.card>
 
                 <x-admin.card title="On the site">
                     <div class="space-y-5">
                         <x-form.checkbox name="is_active" hidden-zero :checked="$experience->is_active">Show this experience<span class="block text-xs text-navy-500">Hidden experiences can't be booked.</span></x-form.checkbox>
-                        <x-form.checkbox name="is_featured" hidden-zero :checked="$experience->is_featured">Feature it on the home page</x-form.checkbox>
+                        <x-form.checkbox name="is_featured" hidden-zero :checked="$experience->is_featured">Mark as featured<span class="block text-xs text-navy-500">Kept for the home page sections, which become editable with the content editor (Phase 10.C). The website doesn't use it yet.</span></x-form.checkbox>
                         <x-form.input name="sort" label="Order" type="number" :value="$experience->sort" required min="0" max="9999" hint="Lower numbers come first." />
                     </div>
                 </x-admin.card>
+
+                <x-admin.on-website :link="$editing && $experience->is_active ? route('experiences.index').'#'.$experience->slug : null" note="Hidden or in the Trash, it shows nowhere and can't be booked." :places="[
+                    ['sparkles', 'Experiences page', 'Its chapter: name, tagline, description, what\'s included, photo, departure window, days and the yachts that offer it.'],
+                    ['layout-dashboard', 'Home page', 'Its name in the quick-book menu (and in the Occasions list, for the ones chosen there).'],
+                    ['sailboat', 'Yachts and yacht pages', 'Its name in the fleet filter and in the booking card of each yacht that offers it.'],
+                    ['credit-card', 'Checkout', 'Its name on the trip summary; its extras are suggested first.'],
+                    ['list-checks', 'Footer and contact form', 'Its name in the footer\'s Experiences column (the first 7 by order) and in “Interested in”.'],
+                ]" />
 
                 <x-admin.form-actions :submit="$editing ? 'Save changes' : 'Add experience'" :cancel="route('admin.experiences.index')" />
 
