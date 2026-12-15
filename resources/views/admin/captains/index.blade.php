@@ -49,7 +49,7 @@
                 <th scope="col"><span class="sr-only">Open</span></th>
             </x-slot:head>
             @forelse ($captains as $captain)
-                <tr>
+                <tr data-href="{{ route('admin.captains.edit', $captain) }}">
                     <td>
                         <div class="flex items-center gap-3">
                             @if ($captain->photoUrl())
@@ -81,15 +81,14 @@
                     <td class="text-right"><a href="{{ route('admin.captains.edit', $captain) }}" class="inline-flex items-center gap-1 text-sm font-bold text-navy-600 hover:text-navy-950">{{ $inTrash ? 'Open' : 'Edit' }}<i data-lucide="chevron-right" class="h-4 w-4"></i></a></td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-12 text-center text-sm text-navy-500">
-                    @if (array_filter($filters))
-                        No captains match these filters.
-                    @elseif ($inTrash)
-                        The Trash is empty.
-                    @else
-                        No captains yet. <a href="{{ route('admin.captains.create') }}" class="font-bold text-navy-950 underline">Add the first one</a>.
-                    @endif
-                </td></tr>
+                {{-- 10.B.3: what is going on and the next step. --}}
+                @if (array_filter($filters))
+                    <x-admin.empty-row colspan="7" icon="search-x" title="No captains match these filters." text="Try fewer filters, or clear them to see every captain." :clear="route('admin.captains.index', $inTrash ? ['view' => 'trash'] : [])" />
+                @elseif ($inTrash)
+                    <x-admin.empty-row colspan="7" icon="trash-2" title="The Trash is empty." text="Anything you move to the Trash waits here until you restore it or delete it for good." />
+                @else
+                    <x-admin.empty-row colspan="7" icon="ship-wheel" title="No captains yet" text="Add a captain yourself, or invite one to apply — approved captains can take trips." action="Add the first captain" :url="route('admin.captains.create')" />
+                @endif
             @endforelse
         </x-admin.table>
         <x-admin.pagination :paginator="$captains" />

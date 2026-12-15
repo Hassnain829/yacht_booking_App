@@ -6,6 +6,7 @@ use App\Enums\PromoAppliesTo;
 use App\Enums\PromoType;
 use App\Models\Contracts\Trashable;
 use App\Support\Pricing\PromoTerms;
+use App\Support\PromoBar;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -19,12 +20,23 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * a fixed one in cents. Whether a guest may use it now is PromoService's job; QuoteService only sees the terms.
  * Managed in Admin → Promo codes (4.8): in the Trash a code stops working; one used on bookings can't be deleted
  * permanently (the bookings keep their discount).
+ *
+ * Since 10.B.4 one code can be in the promo bar at the top of the website (`in_promo_bar`, with `promo_bar_text`);
+ * App\Support\PromoBar reads it, and any change to a code clears that cache.
  */
-#[Fillable(['code', 'type', 'value', 'applies_to', 'min_subtotal_cents', 'max_discount_cents', 'starts_at', 'ends_at', 'max_redemptions', 'max_per_user', 'is_active'])]
+#[Fillable(['code', 'type', 'value', 'applies_to', 'min_subtotal_cents', 'max_discount_cents', 'starts_at', 'ends_at', 'max_redemptions', 'max_per_user', 'is_active', 'in_promo_bar', 'promo_bar_text'])]
 #[Hidden(['id'])]
 class PromoCode extends Model implements Trashable
 {
     use HasUlids, SoftDeletes;
+
+    protected static function booted(): void
+    {
+        $forget = fn () => PromoBar::forget();
+        static::saved($forget);
+        static::deleted($forget);
+        static::restored($forget);
+    }
 
     public function uniqueIds(): array
     {
@@ -107,6 +119,7 @@ class PromoCode extends Model implements Trashable
             'max_per_user' => 'integer',
             'redemptions_count' => 'integer',
             'is_active' => 'boolean',
+            'in_promo_bar' => 'boolean',
         ];
     }
 }

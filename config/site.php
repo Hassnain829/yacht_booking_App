@@ -5,8 +5,8 @@
 | Site settings
 |--------------------------------------------------------------------------
 |
-| Business details, navigation and the promo strip used by the header and
-| footer. In Phase 10 these values move to the `settings` table so the
+| Business details and navigation used by the header and
+| footer (the promo strip is managed in Admin → Promo codes since 10.B.4). In Phase 10 these values move to the `settings` table so the
 | admin can edit them from the dashboard. Views read them through
 | config('site.…') until then.
 |
@@ -45,13 +45,6 @@ return [
         ['label' => 'List Your Boat', 'route' => 'list-your-boat', 'active' => ['list-your-boat', 'owner.*']],
     ],
 
-    // Promo strip above the header. Changing `id` shows it again to visitors who closed the previous one.
-    'promo' => [
-        'enabled' => true,
-        'id' => 'early-bird-2026',
-        'text' => 'Early-bird season pricing — save 10% on your charter with code',
-        'code' => 'WELCOME10',
-        'cta' => 'Book & save',
-    ],
+    // The promo strip above the header is managed in Admin → Promo codes since 10.B.4 (App\Support\PromoBar).
 
 ];

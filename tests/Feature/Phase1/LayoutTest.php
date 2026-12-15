@@ -3,6 +3,7 @@
 namespace Tests\Feature\Phase1;
 
 use App\Models\User;
+use App\Support\PromoBar;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Fluent;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -116,7 +117,8 @@ class LayoutTest extends TestCase
     {
         $this->get('/about')->assertSee('id="promo-bar"', false);
 
-        $this->withUnencryptedCookie('promo_hidden', config('site.promo.id'))
+        $id = app(PromoBar::class)->current()['id']; // the seeded WELCOME10 is in the bar (10.B.4)
+        $this->withUnencryptedCookie('promo_hidden', $id)
             ->get('/about')
             ->assertDontSee('id="promo-bar"', false);
     }

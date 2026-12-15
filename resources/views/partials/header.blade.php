@@ -4,8 +4,9 @@
 --}}
 @php
     $business = config('site.business');
-    $promo = config('site.promo');
-    $showPromo = $promo['enabled'] && request()->cookie('promo_hidden') !== $promo['id'];
+    // The promo bar comes from Admin → Promo codes since 10.B.4 (App\Support\PromoBar): only while that code works.
+    $promo = app(App\Support\PromoBar::class)->current();
+    $showPromo = $promo !== null && request()->cookie('promo_hidden') !== $promo['id'];
 @endphp
 
 <header id="header" data-solid="{{ $solid ? 'true' : 'false' }}" @class(['fixed inset-x-0 top-0 z-50 transition-all duration-300', 'is-solid' => $solid])>
@@ -14,7 +15,7 @@
             <div class="container flex items-center justify-center gap-3 py-2 pr-10 text-center text-xs font-semibold sm:text-sm">
                 <i data-lucide="sparkles" class="hidden h-4 w-4 sm:block"></i>
                 <span>{{ $promo['text'] }} <strong class="tracking-wider">{{ $promo['code'] }}</strong></span>
-                <a href="{{ route('yachts.index') }}" class="hidden rounded-full bg-navy-950 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white transition hover:bg-navy-800 md:inline-block">{{ $promo['cta'] }}</a>
+                <a href="{{ route('yachts.index') }}" class="hidden rounded-full bg-navy-950 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white transition hover:bg-navy-800 md:inline-block">Book &amp; save</a>
             </div>
             <button type="button" id="promo-close" class="absolute right-3 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full hover:bg-navy-950/10" aria-label="Dismiss offer">
                 <i data-lucide="x" class="h-4 w-4"></i>

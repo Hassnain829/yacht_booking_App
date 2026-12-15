@@ -46,7 +46,7 @@
                 <th scope="col"><span class="sr-only">Open</span></th>
             </x-slot:head>
             @forelse ($experiences as $experience)
-                <tr>
+                <tr data-href="{{ route('admin.experiences.edit', $experience) }}">
                     <td>
                         <div class="flex items-center gap-3">
                             @if ($experience->imageUrl())
@@ -76,15 +76,14 @@
                     <td class="text-right"><a href="{{ route('admin.experiences.edit', $experience) }}" class="inline-flex items-center gap-1 text-sm font-bold text-navy-600 hover:text-navy-950">{{ $inTrash ? 'Open' : 'Edit' }}<i data-lucide="chevron-right" class="h-4 w-4"></i></a></td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-12 text-center text-sm text-navy-500">
-                    @if ($q !== '' || $category)
-                        No experiences match these filters.
-                    @elseif ($inTrash)
-                        The Trash is empty.
-                    @else
-                        No experiences yet. <a href="{{ route('admin.experiences.create') }}" class="font-bold text-navy-950 underline">Add the first one</a>.
-                    @endif
-                </td></tr>
+                {{-- 10.B.3: what is going on and the next step. --}}
+                @if ($q !== '' || $category)
+                    <x-admin.empty-row colspan="8" icon="search-x" title="No experiences match these filters." text="Try another category, or clear the filters." :clear="route('admin.experiences.index', $inTrash ? ['view' => 'trash'] : [])" />
+                @elseif ($inTrash)
+                    <x-admin.empty-row colspan="8" icon="trash-2" title="The Trash is empty." text="Anything you move to the Trash waits here until you restore it or delete it for good." />
+                @else
+                    <x-admin.empty-row colspan="8" icon="sparkles" title="No experiences yet" text="Experiences are the trips guests pick — sunset cruises, fireworks, the Playpen." action="Add the first experience" :url="route('admin.experiences.create')" />
+                @endif
             @endforelse
         </x-admin.table>
         <x-admin.pagination :paginator="$experiences" />

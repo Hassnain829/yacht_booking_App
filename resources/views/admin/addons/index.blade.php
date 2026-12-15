@@ -35,7 +35,7 @@
                 <th scope="col"><span class="sr-only">Open</span></th>
             </x-slot:head>
             @forelse ($addons as $addon)
-                <tr>
+                <tr data-href="{{ route('admin.addons.edit', $addon) }}">
                     <td>
                         <div class="flex items-center gap-3">
                             <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brass-100 text-brass-700"><i data-lucide="{{ $addon->icon ?: 'gift' }}" class="h-4 w-4"></i></span>
@@ -58,15 +58,14 @@
                     <td class="text-right"><a href="{{ route('admin.addons.edit', $addon) }}" class="inline-flex items-center gap-1 text-sm font-bold text-navy-600 hover:text-navy-950">{{ $inTrash ? 'Open' : 'Edit' }}<i data-lucide="chevron-right" class="h-4 w-4"></i></a></td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="py-12 text-center text-sm text-navy-500">
-                    @if ($q !== '')
-                        No add-ons match "{{ $q }}".
-                    @elseif ($inTrash)
-                        The Trash is empty.
-                    @else
-                        No add-ons yet. <a href="{{ route('admin.addons.create') }}" class="font-bold text-navy-950 underline">Add the first one</a>.
-                    @endif
-                </td></tr>
+                {{-- 10.B.3: what is going on and the next step. --}}
+                @if ($q !== '')
+                    <x-admin.empty-row colspan="6" icon="search-x" :title="'No add-ons match “'.$q.'”'" text="Check the spelling, or clear the search to see every add-on." :clear="route('admin.addons.index', $inTrash ? ['view' => 'trash'] : [])" />
+                @elseif ($inTrash)
+                    <x-admin.empty-row colspan="6" icon="trash-2" title="The Trash is empty." text="Anything you move to the Trash waits here until you restore it or delete it for good." />
+                @else
+                    <x-admin.empty-row colspan="6" icon="gift" title="No add-ons yet" text="Add-ons are extras guests can add when they book — champagne, décor, a photographer." action="Add the first add-on" :url="route('admin.addons.create')" />
+                @endif
             @endforelse
         </x-admin.table>
         <x-admin.pagination :paginator="$addons" />

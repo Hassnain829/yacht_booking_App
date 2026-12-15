@@ -36,7 +36,7 @@
                 <th scope="col"><span class="sr-only">Open</span></th>
             </x-slot:head>
             @forelse ($harbors as $harbor)
-                <tr>
+                <tr data-href="{{ route('admin.harbors.edit', $harbor) }}">
                     <td>
                         <div class="flex items-center gap-3">
                             @if ($harbor->imageUrl())
@@ -63,15 +63,14 @@
                     <td class="text-right"><a href="{{ route('admin.harbors.edit', $harbor) }}" class="inline-flex items-center gap-1 text-sm font-bold text-navy-600 hover:text-navy-950">{{ $inTrash ? 'Open' : 'Edit' }}<i data-lucide="chevron-right" class="h-4 w-4"></i></a></td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="py-12 text-center text-sm text-navy-500">
-                    @if ($q !== '')
-                        No harbors match "{{ $q }}".
-                    @elseif ($inTrash)
-                        The Trash is empty.
-                    @else
-                        No harbors yet. <a href="{{ route('admin.harbors.create') }}" class="font-bold text-navy-950 underline">Add the first one</a>.
-                    @endif
-                </td></tr>
+                {{-- 10.B.3: what is going on and the next step. --}}
+                @if ($q !== '')
+                    <x-admin.empty-row colspan="6" icon="search-x" :title="'No harbors match “'.$q.'”'" text="Check the spelling, or clear the search to see every harbor." :clear="route('admin.harbors.index', $inTrash ? ['view' => 'trash'] : [])" />
+                @elseif ($inTrash)
+                    <x-admin.empty-row colspan="6" icon="trash-2" title="The Trash is empty." text="Anything you move to the Trash waits here until you restore it or delete it for good." />
+                @else
+                    <x-admin.empty-row colspan="6" icon="anchor" title="No harbors yet" text="Harbors are where boats are kept and guests board." action="Add the first harbor" :url="route('admin.harbors.create')" />
+                @endif
             @endforelse
         </x-admin.table>
         <x-admin.pagination :paginator="$harbors" />

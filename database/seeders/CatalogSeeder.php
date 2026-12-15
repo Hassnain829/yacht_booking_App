@@ -178,6 +178,9 @@ class CatalogSeeder extends Seeder
                 'value' => $promo['type'] === 'percent' ? $promo['value'] * 100 : $promo['value'], // percent → basis points
                 'applies_to' => PromoAppliesTo::from($promo['applies_to']),
                 'is_active' => true,
+                // 10.B.4: the promo bar at the top of the website (one code; changed in Admin → Promo codes).
+                'in_promo_bar' => $promo['code'] === 'WELCOME10',
+                'promo_bar_text' => $promo['code'] === 'WELCOME10' ? 'Early-bird season pricing — save 10% on your charter with code' : null,
             ]);
         }
     }

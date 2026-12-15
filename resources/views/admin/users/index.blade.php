@@ -44,7 +44,7 @@
                 <th scope="col"><span class="sr-only">Open</span></th>
             </x-slot:head>
             @forelse ($users as $u)
-                <tr>
+                <tr data-href="{{ route('admin.users.show', $u) }}">
                     <td><a href="{{ route('admin.users.show', $u) }}" class="font-bold text-navy-950 hover:underline">{{ $u->name }}</a><span class="block text-xs text-navy-400">{{ $u->email }}</span></td>
                     <td><x-admin.pill :tone="$roleTones[$u->role->value] ?? 'muted'">{{ $u->role->label() }}</x-admin.pill></td>
                     <td class="whitespace-nowrap">{{ $u->created_at->timezone($tz)->format('M j, Y') }}</td>
@@ -54,7 +54,7 @@
                     <td class="text-right"><a href="{{ route('admin.users.show', $u) }}" class="inline-flex items-center gap-1 text-sm font-bold text-navy-600 hover:text-navy-950">Open<i data-lucide="chevron-right" class="h-4 w-4"></i></a></td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-12 text-center text-sm text-navy-500">No accounts match these filters.</td></tr>
+                <x-admin.empty-row colspan="7" icon="search-x" title="No accounts match these filters." text="Try another role or status, or clear the filters." :clear="route('admin.users.index')" />
             @endforelse
         </x-admin.table>
         <x-admin.pagination :paginator="$users" />

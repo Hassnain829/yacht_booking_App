@@ -5,6 +5,7 @@ namespace App\Http\Requests\Admin;
 use App\Enums\PromoAppliesTo;
 use App\Enums\PromoType;
 use App\Models\PromoCode;
+use App\Rules\PlainText;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
@@ -54,6 +55,9 @@ class PromoCodeRequest extends FormRequest
             'max_redemptions' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'max_per_user' => ['nullable', 'integer', 'min:1', 'max:100'],
             'is_active' => ['required', 'boolean'],
+            // 10.B.4: the promo bar at the top of the website (one code at a time; the controller moves it here).
+            'in_promo_bar' => ['sometimes', 'boolean'],
+            'promo_bar_text' => ['nullable', 'string', 'max:90', 'required_if_accepted:in_promo_bar', new PlainText],
         ];
     }
 
@@ -66,6 +70,8 @@ class PromoCodeRequest extends FormRequest
             'amount.max' => $this->input('type') === PromoType::Percent->value ? 'A percentage can be at most 100.' : 'Enter at most $100,000.',
             'amount.gt' => 'Enter more than 0.',
             'ends_on.after_or_equal' => 'The last day must be on or after the first day.',
+            'promo_bar_text.required_if_accepted' => 'Write the message for the promo bar (the code is added after it).',
+            'promo_bar_text.max' => 'Keep the bar message to 90 characters, so it fits on a phone.',
         ];
     }
 
@@ -105,6 +111,9 @@ class PromoCodeRequest extends FormRequest
             'max_redemptions' => $this->validated('max_redemptions') === null ? null : (int) $this->validated('max_redemptions'),
             'max_per_user' => $this->validated('max_per_user') === null ? null : (int) $this->validated('max_per_user'),
             'is_active' => (bool) $this->validated('is_active'),
-        ];
+        ] + ($this->has('in_promo_bar') ? [ // the form always sends it; without it the bar is left as it was
+            'in_promo_bar' => (bool) $this->validated('in_promo_bar'),
+            'promo_bar_text' => filled($this->validated('promo_bar_text')) ? trim((string) $this->validated('promo_bar_text')) : null,
+        ] : []);
     }
 }

@@ -77,7 +77,7 @@
             </x-slot:head>
             @forelse ($bookings as $b)
                 @php($start = $b->starts_at->setTimezone($tz))
-                <tr>
+                <tr data-href="{{ route('admin.bookings.show', $b->reference) }}">
                     <td><a href="{{ route('admin.bookings.show', $b->reference) }}" class="font-mono text-xs font-bold text-navy-950 hover:underline">{{ $b->reference }}</a></td>
                     <td class="whitespace-nowrap"><span class="font-semibold text-navy-900">{{ $start->format('M j, Y') }}</span><span class="block text-xs text-navy-400">{{ $start->format('g:i A') }} · {{ $b->hours }} h</span></td>
                     <td><span class="font-semibold text-navy-900">{{ $b->boat?->title }}</span>@if ($b->boat?->ownership === App\Enums\BoatOwnership::Owner) <x-admin.pill tone="brass">Owner</x-admin.pill>@endif<span class="block text-xs text-navy-400">{{ $b->experience?->name ?? 'Private charter' }}</span></td>
@@ -88,7 +88,12 @@
                     <td class="whitespace-nowrap font-bold text-navy-950">{{ money($b->total_cents, 'always') }}@if ($b->status === App\Enums\BookingStatus::Hold)<span class="block text-[11px] font-semibold text-navy-400">not paid yet</span>@endif</td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-12 text-center text-sm text-navy-500">{{ array_filter($filters) ? 'No bookings match these filters.' : 'No bookings yet.' }}</td></tr>
+                {{-- 10.B.3: what is going on and the next step. --}}
+                @if (array_filter($filters))
+                    <x-admin.empty-row colspan="8" icon="search-x" title="No bookings match these filters." text="Try fewer filters, or clear them to see every booking." :clear="route('admin.bookings.index')" />
+                @else
+                    <x-admin.empty-row colspan="8" icon="calendar-check" title="No bookings yet." text="A booking appears here as soon as a guest pays — with its trip, guest, captain and money." />
+                @endif
             @endforelse
         </x-admin.table>
         <x-admin.pagination :paginator="$bookings" />

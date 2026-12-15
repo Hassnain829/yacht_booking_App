@@ -1,4 +1,4 @@
-@extends('layouts.admin', ['title' => $promo->exists ? $promo->code : 'Add a promo code', 'active' => 'promos'])
+@extends('layouts.admin', ['title' => $promo->exists ? $promo->code : 'Add a promo code', 'active' => 'promos', 'page' => 'admin-promo-form'])
 
 {{-- Add / edit a promo code (4.8). The 3.4 record form: aside with Save, lifecycle card, phone Save bar. --}}
 @php
@@ -63,6 +63,23 @@
             <x-admin.form-aside>
                 <x-admin.card title="On the site">
                     <x-form.checkbox name="is_active" hidden-zero :checked="$promo->is_active">Guests can use this code<span class="block text-xs text-navy-500">Turn it off to pause the code without deleting it.</span></x-form.checkbox>
+                </x-admin.card>
+
+                {{-- 10.B.4: the bar at the top of the website (one code at a time). Preview: admin-promo-form.js. --}}
+                <x-admin.card title="Website promo bar">
+                    <x-form.checkbox name="in_promo_bar" hidden-zero :checked="(bool) $promo->in_promo_bar" data-bar-toggle>Show this code in the bar at the top of the website<span class="block text-xs text-navy-500">{{ $barHolder ? 'One code at a time: this takes the bar from '.$barHolder.'.' : 'One code at a time. No code is in the bar now.' }}</span></x-form.checkbox>
+                    <div class="mt-4 space-y-3" data-bar-fields>
+                        <x-form.input name="promo_bar_text" label="Bar message" :value="$promo->promo_bar_text" maxlength="90" placeholder="Early-bird pricing — save 10% with code" hint="The code is added after it. Up to 90 characters." data-bar-text />
+                        <p class="text-right text-[11px] font-semibold text-navy-400" data-bar-count aria-live="polite"></p>
+                        <div>
+                            <p class="text-[11px] font-bold uppercase tracking-[0.15em] text-navy-400">Preview</p>
+                            <div class="mt-1.5 rounded-xl bg-brass-400 px-3 py-2.5 text-center text-xs font-semibold leading-relaxed text-navy-950">
+                                <span data-bar-preview-text>{{ $promo->promo_bar_text ?: 'Your message' }}</span> <strong class="tracking-wider" data-bar-preview-code>{{ $promo->code ?: 'CODE' }}</strong>
+                                <span class="ml-1 inline-block rounded-full bg-navy-950 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">Book &amp; save</span>
+                            </div>
+                        </div>
+                        <p class="flex items-start gap-2 text-xs leading-relaxed text-navy-500"><i data-lucide="info" class="mt-0.5 h-3.5 w-3.5 shrink-0 text-brass-500"></i>The bar shows only while the code works — turned on, inside its dates, with uses left — and hides itself after its last day. Guests can close it; a new message shows it again.</p>
+                    </div>
                 </x-admin.card>
 
                 <x-admin.form-actions :submit="$editing ? 'Save changes' : 'Add promo code'" :cancel="route('admin.promo-codes.index')" />

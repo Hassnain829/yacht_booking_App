@@ -144,6 +144,8 @@ A Laravel 13 app for **chicagoyachtbooking.com**, a yacht charter marketplace. C
    - Trash / Restore / Delete permanently: the model implements `App\Models\Contracts\Trashable` (SoftDeletes + blockers + own files), the controller calls `TrashService`, the page shows `<x-admin.lifecycle>`, and the routes use `RecordLifecycleRequest` with the `admin-sensitive` limiter. Delete permanently works only from the Trash.
    - Every admin create or edit writes the audit log with `AuditService::changes()` (only the fields that changed). Other admin writes use the `admin` limiter.
    - Admin lists read their query string through `App\Support\Admin\ListQuery`. Plain-text fields use `App\Rules\PlainText` (HTML is refused).
+   - Admin lists (10.B.3): a record row is `<tr data-href="{{ url }}">` (the whole row opens it; keep the row's own link), and an empty list uses `<x-admin.empty-row>` (what is going on + the next step).
+   - The website's promo bar is a promo code's `in_promo_bar` + `promo_bar_text` (Admin → Promo codes, one at a time), read through `App\Support\PromoBar` — never config.
    - A new admin record screen reuses the 3.4 building blocks:
      - the `$records()` route helper in `routes/web.php`;
      - a policy extending `ManagedRecordPolicy`;

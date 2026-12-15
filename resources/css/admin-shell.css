@@ -85,3 +85,12 @@
     border-radius: 3px;
     background: #cfa34c;
 }
+
+/* Whole list rows open their record (10.B.3, ui/admin.js): show it. */
+tr[data-href] {
+    cursor: pointer;
+}
+
+tr[data-href]:hover td {
+    background: rgb(243 245 248);
+}

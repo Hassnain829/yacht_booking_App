@@ -68,6 +68,8 @@ export function initAdmin() {
         if (target instanceof HTMLDialogElement) target.close(); // click on the backdrop
     });
 
+    openRowsOnClick();
+
     // A demo form inside a modal closes the modal once it is valid (ui/demo-forms.js shows the toast).
     document.addEventListener('submit', (event) => {
         const form = event.target;
@@ -101,6 +103,41 @@ export function initAdmin() {
     showLoadingBar();
     initAdminPage();
     // The record form's right-hand column (x-admin.form-aside) fits the screen through ui/sticky-panels.js.
+}
+
+/**
+ * Whole rows open their record (10.B.3, the user: "list pr kahin bhi click kare tou open hojae"): a list row with
+ * `data-href` opens it on a click anywhere in the row — the row's own link stays for the keyboard and screen readers.
+ * A click on something that does its own thing (a link, a button, a switch, a box, a field) keeps doing that; while
+ * text is being selected nothing opens; Ctrl / Cmd / middle click opens a new tab, like a link.
+ */
+function openRowsOnClick() {
+    const interactive = 'a, button, input, select, textarea, label, summary, details, [role="switch"], [role="button"], [data-no-row-link]';
+    const target = (event) => {
+        const el = event.target instanceof Element ? event.target : null;
+        const row = el?.closest('tr[data-href]');
+        if (!row || el.closest(interactive)) return null;
+        if (String(window.getSelection?.() ?? '').trim() !== '') return null; // selecting text, not opening
+        const url = new URL(row.dataset.href, window.location.href);
+        return url.origin === window.location.origin ? url.href : null; // only this site's pages
+    };
+    document.addEventListener('click', (event) => {
+        if (event.button !== 0 || event.defaultPrevented) return;
+        const href = target(event);
+        if (!href) return;
+        if (event.ctrlKey || event.metaKey || event.shiftKey) {
+            window.open(href, '_blank', 'noopener');
+        } else if (window.Turbo?.visit) {
+            window.Turbo.visit(href);
+        } else {
+            window.location.assign(href);
+        }
+    });
+    document.addEventListener('auxclick', (event) => {
+        if (event.button !== 1) return;
+        const href = target(event);
+        if (href) window.open(href, '_blank', 'noopener');
+    });
 }
 
 /** The work for each admin page shown (the first one and every page Turbo brings in). */

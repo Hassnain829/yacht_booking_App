@@ -61,7 +61,7 @@
                 <th scope="col"><span class="sr-only">Open</span></th>
             </x-slot:head>
             @forelse ($boats as $boat)
-                <tr>
+                <tr data-href="{{ route('admin.boats.edit', $boat) }}">
                     <td>
                         <div class="flex items-center gap-3">
                             @if ($boat->cover())
@@ -96,15 +96,14 @@
                     <td class="text-right"><a href="{{ route('admin.boats.edit', $boat) }}" class="inline-flex items-center gap-1 text-sm font-bold text-navy-600 hover:text-navy-950">{{ $inTrash ? 'Open' : 'Edit' }}<i data-lucide="chevron-right" class="h-4 w-4"></i></a></td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-12 text-center text-sm text-navy-500">
-                    @if (array_filter($filters))
-                        No boats match these filters.
-                    @elseif ($inTrash)
-                        The Trash is empty.
-                    @else
-                        No boats yet. <a href="{{ route('admin.boats.create') }}" class="font-bold text-navy-950 underline">Add the first one</a>.
-                    @endif
-                </td></tr>
+                {{-- 10.B.3: what is going on and the next step. --}}
+                @if (array_filter($filters))
+                    <x-admin.empty-row colspan="8" icon="search-x" title="No boats match these filters." text="Try fewer filters, or clear them to see every boat." :clear="route('admin.boats.index', $inTrash ? ['view' => 'trash'] : [])" />
+                @elseif ($inTrash)
+                    <x-admin.empty-row colspan="8" icon="trash-2" title="The Trash is empty." text="Anything you move to the Trash waits here until you restore it or delete it for good." />
+                @else
+                    <x-admin.empty-row colspan="8" icon="sailboat" title="No boats yet" text="Add your own boats here; owners’ boats arrive through Listing reviews." action="Add the first boat" :url="route('admin.boats.create')" />
+                @endif
             @endforelse
         </x-admin.table>
         <x-admin.pagination :paginator="$boats" />

@@ -14,6 +14,30 @@
         </x-slot:actions>
     </x-admin.page-header>
 
+    {{-- 10.B.4: what the website's promo bar shows now (App\Support\PromoBar decides; one code at a time). --}}
+    @php
+        $barLive = $bar !== null && app(App\Support\PromoBar::class)->current() !== null;
+    @endphp
+    <section class="mt-6 flex flex-col gap-4 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-navy-100 md:flex-row md:items-center md:justify-between">
+        <div class="flex min-w-0 items-start gap-4">
+            <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brass-100 text-brass-700"><i data-lucide="megaphone" class="h-5 w-5"></i></span>
+            <div class="min-w-0">
+                <p class="flex flex-wrap items-center gap-2 text-sm font-bold text-navy-950">Website promo bar
+                    @if ($bar)<x-admin.pill :tone="$barLive ? 'success' : 'muted'">{{ $barLive ? 'Showing now' : 'Not showing — '.Str::lower($bar->state()) }}</x-admin.pill>@endif
+                </p>
+                @if ($bar)
+                    <p class="mt-1 truncate text-sm text-navy-600">“{{ $bar->promo_bar_text }} <strong class="font-mono text-navy-950">{{ $bar->code }}</strong>”</p>
+                    <p class="text-xs text-navy-400">It shows while {{ $bar->code }} works, and hides itself when the code ends.</p>
+                @else
+                    <p class="mt-1 text-sm text-navy-500">No code is in the bar, so the website shows none. Open a code and tick “Show this code in the bar”.</p>
+                @endif
+            </div>
+        </div>
+        @if ($bar)
+            <x-button :href="route('admin.promo-codes.edit', $bar)" variant="outline" size="sm" icon-left="pencil" class="shrink-0">Change the bar</x-button>
+        @endif
+    </section>
+
     <div class="mt-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <x-admin.list-tabs :url="route('admin.promo-codes.index')" :in-trash="$inTrash" :counts="$counts" />
         <form method="GET" action="{{ route('admin.promo-codes.index') }}" class="flex gap-2" role="search">
@@ -39,8 +63,8 @@
             </x-slot:head>
             @forelse ($promos as $promo)
                 @php($state = $promo->state())
-                <tr>
-                    <td><a href="{{ route('admin.promo-codes.edit', $promo) }}" class="font-mono font-bold text-navy-950 hover:underline">{{ $promo->code }}</a></td>
+                <tr data-href="{{ route('admin.promo-codes.edit', $promo) }}">
+                    <td><a href="{{ route('admin.promo-codes.edit', $promo) }}" class="font-mono font-bold text-navy-950 hover:underline">{{ $promo->code }}</a>@if ($promo->in_promo_bar && ! $inTrash)<span class="mt-1 block"><x-admin.pill tone="brass">In the promo bar</x-admin.pill></span>@endif</td>
                     <td>
                         <span class="font-semibold text-navy-900">{{ $promo->terms()->label() }}</span>
                         @if ($promo->min_subtotal_cents || $promo->max_discount_cents)
@@ -59,15 +83,14 @@
                     <td class="text-right"><a href="{{ route('admin.promo-codes.edit', $promo) }}" class="inline-flex items-center gap-1 text-sm font-bold text-navy-600 hover:text-navy-950">{{ $inTrash ? 'Open' : 'Edit' }}<i data-lucide="chevron-right" class="h-4 w-4"></i></a></td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="py-12 text-center text-sm text-navy-500">
-                    @if ($q !== '')
-                        No promo codes match "{{ $q }}".
-                    @elseif ($inTrash)
-                        The Trash is empty.
-                    @else
-                        No promo codes yet. <a href="{{ route('admin.promo-codes.create') }}" class="font-bold text-navy-950 underline">Add the first one</a>.
-                    @endif
-                </td></tr>
+                {{-- 10.B.3: what is going on and the next step. --}}
+                @if ($q !== '')
+                    <x-admin.empty-row colspan="6" icon="search-x" :title="'No promo codes match “'.$q.'”'" text="Check the spelling, or clear the search to see every code." :clear="route('admin.promo-codes.index', $inTrash ? ['view' => 'trash'] : [])" />
+                @elseif ($inTrash)
+                    <x-admin.empty-row colspan="6" icon="trash-2" title="The Trash is empty." text="Anything you move to the Trash waits here until you restore it or delete it for good." />
+                @else
+                    <x-admin.empty-row colspan="6" icon="tag" title="No promo codes yet" text="Promo codes give guests a discount at checkout — and one can be shown in the bar at the top of the website." action="Add the first promo code" :url="route('admin.promo-codes.create')" />
+                @endif
             @endforelse
         </x-admin.table>
         <x-admin.pagination :paginator="$promos" />
