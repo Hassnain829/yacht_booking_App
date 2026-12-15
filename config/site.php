@@ -22,6 +22,9 @@ return [
         'email' => 'hello@chicagoyachtbooking.com',
         'office' => 'DuSable Harbor, Chicago, IL 60601',
         'hours' => 'Daily 8:00 AM – 9:00 PM',
+        // The same hours as times (Chicago), for the Contact page's "Open now" line — keep them in step with `hours`.
+        'opens' => '08:00',
+        'closes' => '21:00',
         'tagline' => 'Private yacht charters on Lake Michigan and the Chicago River. Licensed captains, transparent pricing and instant online booking — seven days a week.',
     ],
 

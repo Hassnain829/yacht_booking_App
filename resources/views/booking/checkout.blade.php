@@ -23,6 +23,20 @@
     $exact = fn (int $cents) => money($cents);
     $cardField = 'w-full rounded-xl border border-navy-200 px-4 py-3.5 text-sm focus:border-navy-950 focus:outline-hidden focus:ring-4 focus:ring-navy-100';
     $step = 0;
+    // 10.A: each card's heading — the step number (brass ring), the title and one line of guidance.
+    $head = function (string $title, ?string $sub = null, ?string $aside = null) use (&$step): Illuminate\Support\HtmlString {
+        $step++;
+
+        return new Illuminate\Support\HtmlString(
+            '<div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">'
+            .'<div class="flex items-start gap-4"><span class="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-brass-400 font-display text-base text-brass-700" aria-hidden="true">'.$step.'</span>'
+            .'<div><h2 class="text-xl font-extrabold text-navy-950">'.e($title).'</h2>'.($sub ? '<p class="mt-0.5 text-sm text-navy-500">'.e($sub).'</p>' : '').'</div></div>'
+            .($aside ? '<p class="text-xs font-semibold text-navy-500 sm:mt-2">'.e($aside).'</p>' : '')
+            .'</div>'
+        );
+    };
+    $business = config('site.business');
+    $box = 'mt-2 flex items-center gap-3 rounded-xl border border-navy-200 bg-white px-4 py-3.5 transition hover:border-navy-400 focus-within:border-navy-950 focus-within:ring-4 focus-within:ring-navy-100';
     // Saved cards (5.3): the default one is picked when it hasn't expired; otherwise "Use a new card".
     $preferred = $savedCards->first(fn ($saved) => $saved->is_default && ! $saved->isExpired()) ?? $savedCards->first(fn ($saved) => ! $saved->isExpired());
 @endphp
@@ -38,8 +52,8 @@
                 <li class="flex items-center gap-2 text-navy-400"><span class="grid h-7 w-7 place-items-center rounded-full bg-navy-100">3</span>Confirmed</li>
             </ol>
             @if ($payable)
-                <p class="inline-flex items-center gap-2 self-start rounded-full bg-brass-50 px-4 py-2 text-xs font-bold text-brass-800 ring-1 ring-brass-200 md:self-auto">
-                    <i data-lucide="timer" class="h-4 w-4"></i>We're holding your time slot for <span id="hold-timer" class="tabular-nums">15:00</span>
+                <p class="inline-flex items-center gap-2.5 self-start rounded-full bg-navy-950 py-2 pl-3 pr-4 text-xs font-semibold text-white/80 md:self-auto">
+                    <span class="grid h-6 w-6 place-items-center rounded-full bg-brass-400 text-navy-950"><i data-lucide="timer" class="h-3.5 w-3.5"></i></span>We're holding your time slot for <span id="hold-timer" class="font-extrabold tabular-nums text-brass-300">15:00</span>
                 </p>
             @endif
         </div>
@@ -63,29 +77,47 @@
                 <div>
                     <h1 class="font-display text-4xl text-navy-950 md:text-5xl">Secure checkout</h1>
                     <p class="mt-2 text-navy-500">You're almost on the water. Review your details and pay to confirm.</p>
+                    <ul class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-navy-600">
+                        <li class="inline-flex items-center gap-1.5"><i data-lucide="ship-wheel" class="h-4 w-4 text-brass-500"></i>Captain included</li>
+                        <li class="inline-flex items-center gap-1.5"><i data-lucide="cloud-sun" class="h-4 w-4 text-brass-500"></i>Weather guarantee</li>
+                        <li class="inline-flex items-center gap-1.5"><i data-lucide="badge-check" class="h-4 w-4 text-brass-500"></i>Instant confirmation</li>
+                    </ul>
                 </div>
                 <p data-checkout-error hidden role="alert" class="flex items-center gap-3 rounded-2xl bg-red-50 px-5 py-4 text-sm font-semibold text-red-700 ring-1 ring-red-200"></p>
 
                 {{-- Lead guest --}}
                 <fieldset class="rounded-[2rem] bg-white p-6 shadow-card ring-1 ring-navy-100 md:p-8">
                     <legend class="sr-only">Contact details</legend>
-                    <div class="flex items-center gap-3"><span class="grid h-8 w-8 place-items-center rounded-full bg-navy-950 text-xs font-extrabold text-white" aria-hidden="true">{{ ++$step }}</span><h2 class="text-xl font-extrabold text-navy-950">Lead guest details</h2></div>
+                    {{ $head('Lead guest details', 'The confirmation and anything about the trip go to this person.') }}
                     <div class="mt-6 grid gap-5 sm:grid-cols-2">
                         <x-form.input name="first_name" label="First name" :value="$booking->contact_first_name" required maxlength="60" autocomplete="given-name" />
                         <x-form.input name="last_name" label="Last name" :value="$booking->contact_last_name" required maxlength="60" autocomplete="family-name" />
                         <x-form.input name="email" type="email" label="Email" :value="$booking->contact_email" required maxlength="254" autocomplete="email" placeholder="you@email.com" />
                         <x-form.input name="phone" type="tel" label="Mobile phone" :value="$booking->contact_phone" required maxlength="30" autocomplete="tel" placeholder="(312) 000-0000" />
                     </div>
-                    <p class="mt-4 flex items-center gap-2 text-xs text-navy-500"><i data-lucide="message-circle" class="h-4 w-4 text-brass-500"></i>Our team texts this number if something about your charter changes.</p>
+                    <p class="mt-4 flex items-center gap-2 rounded-xl bg-shell px-4 py-3 text-xs text-navy-600"><i data-lucide="message-circle" class="h-4 w-4 shrink-0 text-brass-500"></i>Our team texts this number if something about your charter changes.</p>
                 </fieldset>
 
                 {{-- Trip details --}}
                 <fieldset class="rounded-[2rem] bg-white p-6 shadow-card ring-1 ring-navy-100 md:p-8">
                     <legend class="sr-only">Trip details</legend>
-                    <div class="flex items-center gap-3"><span class="grid h-8 w-8 place-items-center rounded-full bg-navy-950 text-xs font-extrabold text-white" aria-hidden="true">{{ ++$step }}</span><h2 class="text-xl font-extrabold text-navy-950">Trip details</h2></div>
+                    {{ $head('Trip details', 'Optional — it helps your captain plan the day.') }}
                     <div class="mt-6 grid gap-5 sm:grid-cols-2">
-                        <x-form.select name="occasion" label="Occasion" :options="array_combine($occasions, $occasions)" :value="$booking->occasion" placeholder="Select (optional)" />
-                        <x-form.select name="heard" label="How did you hear about us?" :options="array_combine($heard, $heard)" :value="$booking->heard_from" placeholder="Select (optional)" />
+                        {{-- The site's dropdowns (ui/select-menu.js); the selects keep their names and values for checkout.js. --}}
+                        @foreach ([['occasion', 'Occasion', $occasions, $booking->occasion, 'party-popper'], ['heard', 'How did you hear about us?', $heard, $booking->heard_from, 'message-circle']] as [$fieldName, $fieldLabel, $fieldOptions, $fieldValue, $fieldIcon])
+                            <div>
+                                <label for="f-{{ $fieldName }}" class="text-sm font-bold text-navy-800">{{ $fieldLabel }}</label>
+                                <div class="{{ $box }}" data-field>
+                                    <i data-lucide="{{ $fieldIcon }}" class="h-4 w-4 shrink-0 text-brass-500"></i>
+                                    <select id="f-{{ $fieldName }}" name="{{ $fieldName }}" data-select-menu class="w-full min-w-0 cursor-pointer bg-transparent text-sm text-navy-950 focus:outline-hidden">
+                                        <option value="">Select (optional)</option>
+                                        @foreach ($fieldOptions as $option)
+                                            <option value="{{ $option }}" @selected($fieldValue === $option)>{{ $option }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+                        @endforeach
                         <x-form.textarea name="notes" label="Notes for your captain" :value="$booking->customer_notes" rows="3" maxlength="1000" class="sm:col-span-2" placeholder="Dietary needs, surprises, accessibility…" />
                     </div>
                 </fieldset>
@@ -94,10 +126,7 @@
                 @if ($addons->isNotEmpty())
                     <fieldset class="rounded-[2rem] bg-white p-6 shadow-card ring-1 ring-navy-100 md:p-8">
                         <legend class="sr-only">Add-ons (optional)</legend>
-                        <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                            <div class="flex items-center gap-3"><span class="grid h-8 w-8 place-items-center rounded-full bg-navy-950 text-xs font-extrabold text-white" aria-hidden="true">{{ ++$step }}</span><h2 class="text-xl font-extrabold text-navy-950">Make it yours</h2></div>
-                            <p class="text-xs font-semibold text-navy-500">Optional · add as many as you like, or none</p>
-                        </div>
+                        {{ $head('Make it yours', 'Extras arranged before you board — nothing is charged unless you tick it.', 'Optional') }}
                         <div class="mt-6 grid gap-3 md:grid-cols-2">
                             @foreach ($addons as $addon)
                                 <label class="group relative flex cursor-pointer items-start gap-4 rounded-2xl bg-white p-4 text-left ring-2 ring-navy-100 transition hover:ring-navy-300 has-[:checked]:bg-brass-50 has-[:checked]:ring-brass-400 has-[:focus-visible]:ring-navy-950">
@@ -121,10 +150,7 @@
                 {{-- Gratuity --}}
                 <fieldset class="rounded-[2rem] bg-white p-6 shadow-card ring-1 ring-navy-100 md:p-8">
                     <legend class="sr-only">Crew gratuity</legend>
-                    <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                        <div class="flex items-center gap-3"><span class="grid h-8 w-8 place-items-center rounded-full bg-navy-950 text-xs font-extrabold text-white" aria-hidden="true">{{ ++$step }}</span><h2 class="text-xl font-extrabold text-navy-950">Crew gratuity</h2></div>
-                        <p class="text-xs font-semibold text-navy-500">Optional · 100% goes to your captain &amp; crew</p>
-                    </div>
+                    {{ $head('Crew gratuity', '100% goes to your captain and crew.', 'Optional') }}
                     <div class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
                         @foreach ($gratuityOptions as $pct)
                             <label class="group cursor-pointer rounded-2xl bg-white px-4 py-4 text-center ring-2 ring-navy-100 transition hover:ring-navy-300 has-[:checked]:bg-navy-950 has-[:checked]:text-white has-[:checked]:ring-navy-950 has-[:focus-visible]:ring-brass-400">
@@ -142,9 +168,9 @@
                 {{-- Payment --}}
                 <fieldset class="rounded-[2rem] bg-white p-6 shadow-card ring-1 ring-navy-100 md:p-8">
                     <legend class="sr-only">Payment</legend>
-                    <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                        <div class="flex items-center gap-3"><span class="grid h-8 w-8 place-items-center rounded-full bg-navy-950 text-xs font-extrabold text-white" aria-hidden="true">{{ ++$step }}</span><h2 class="text-xl font-extrabold text-navy-950">Payment</h2></div>
-                        <p class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700"><i data-lucide="lock" class="h-3.5 w-3.5"></i>256-bit SSL encrypted</p>
+                    <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+                        <div class="flex items-start gap-4"><span class="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-brass-400 font-display text-base text-brass-700" aria-hidden="true">{{ ++$step }}</span><div><h2 class="text-xl font-extrabold text-navy-950">Payment</h2><p class="mt-0.5 text-sm text-navy-500">Card details go straight to our payment processor, never to us.</p></div></div>
+                        <p class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 sm:mt-2"><i data-lucide="lock" class="h-3.5 w-3.5"></i>256-bit SSL encrypted</p>
                     </div>
 
                     <p class="mt-6 flex items-start gap-3 rounded-2xl bg-brass-50 p-4 text-sm text-navy-700 ring-1 ring-brass-200"><i data-lucide="circle-check" class="mt-0.5 h-5 w-5 shrink-0 text-brass-600"></i><span><strong class="text-navy-950">Paid in full today.</strong> Your yacht is booked as soon as the payment goes through. Nothing more is charged before your trip.</span></p>
@@ -160,6 +186,12 @@
                         <i data-lucide="lock" class="h-5 w-5"></i><span id="pay-label">Pay {{ $exact($booking->total_cents) }} &amp; confirm booking</span>
                     </button>
                     <p class="mt-4 text-center text-xs text-navy-400">You'll get a confirmation email with your booking details and the meeting point.</p>
+                    <div class="mt-6 flex flex-wrap items-center justify-center gap-2 border-t border-navy-100 pt-5" aria-label="Cards we accept">
+                        @foreach (['VISA', 'MC', 'AMEX', 'DISC'] as $network)
+                            <span class="grid h-7 w-11 place-items-center rounded-md bg-navy-50 text-[9px] font-extrabold tracking-wider text-navy-600 ring-1 ring-navy-100">{{ $network }}</span>
+                        @endforeach
+                        <span class="ml-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-navy-500"><i data-lucide="shield-check" class="h-3.5 w-3.5 text-brass-500"></i>{{ $checkoutData['provider'] === 'stripe' ? 'Payments processed securely by Stripe' : 'Test mode — no real payment' }}</span>
+                    </div>
                 </fieldset>
             </div>
 
@@ -215,6 +247,7 @@
                             <li class="flex flex-col items-center gap-1 border-x border-navy-100 p-4"><i data-lucide="ship-wheel" class="h-5 w-5 text-brass-500"></i>Captain included</li>
                             <li class="flex flex-col items-center gap-1 p-4"><i data-lucide="shield-check" class="h-5 w-5 text-brass-500"></i>Secure payment</li>
                         </ul>
+                        <a href="tel:{{ $business['phone_href'] }}" class="flex items-center justify-center gap-2 border-t border-navy-100 bg-shell px-5 py-3.5 text-xs font-semibold text-navy-600 transition hover:text-navy-950"><i data-lucide="phone" class="h-3.5 w-3.5 text-brass-500"></i>Questions before you pay? Call {{ $business['phone'] }}</a>
                     </div>
                 </div>
             </aside>

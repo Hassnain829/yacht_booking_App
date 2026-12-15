@@ -93,7 +93,6 @@ class PageController extends Controller
         return view('pages.contact', [
             'experiences' => $catalog->experiences(),
             'quickAnswers' => $catalog->content('quick_answers'),
-            'harbor' => $catalog->harbors()->first(),
             'today' => now(config('app.display_timezone'))->toDateString(),
         ]);
     }

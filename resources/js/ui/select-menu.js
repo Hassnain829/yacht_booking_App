@@ -24,9 +24,19 @@ function place(pop, anchor) {
     pop.style.left = `${Math.round(left)}px`;
 }
 
+/** Menus made so far: a page that re-renders its form (the listing wizard) calls initSelectMenus() again, and the
+ *  lists of selects that are gone are removed from <body> then. */
+const menus = new Set();
+
 export function initSelectMenus(root = document) {
+    for (const menu of menus) {
+        if (!menu.select.isConnected) {
+            menu.list.remove();
+            menus.delete(menu);
+        }
+    }
     root.querySelectorAll('select[data-select-menu]').forEach((select) => {
-        if (select.dataset.bound) return;
+        if (select.dataset.bound || select.disabled) return; // a disabled select stays the native control
         select.dataset.bound = '1';
 
         const wrap = document.createElement('div');
@@ -67,6 +77,7 @@ export function initSelectMenus(root = document) {
         list.hidden = true;
         list.className = 'menu-pop no-scrollbar fixed z-[70] max-h-80 overflow-y-auto rounded-2xl bg-white p-2 text-left shadow-2xl ring-1 ring-navy-950/10';
         document.body.appendChild(list);
+        menus.add({ select, list });
 
         const options = Array.from(select.options);
         let active = Math.max(0, select.selectedIndex);
@@ -156,6 +167,8 @@ export function initSelectMenus(root = document) {
             event.preventDefault();
         });
         select.addEventListener('change', paint);
+        // A <label> around the field (or a page script) focusing the hidden select hands the focus to the button.
+        select.addEventListener('focus', () => button.focus({ preventScroll: true }));
         paint();
     });
 }

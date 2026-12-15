@@ -18,11 +18,12 @@
     $cover = $yacht?->cover ?? App\Services\PublicCatalog::PLACEHOLDER;
     $harbor = $yacht?->harbor;
     $exact = fn (int $cents) => money($cents);
+    $business = config('site.business');
 @endphp
 
 @section('content')
     <section class="border-b border-navy-100 bg-white">
-        <div class="container py-6">
+        <div class="container flex flex-col gap-4 py-6 md:flex-row md:items-center md:justify-between">
             <ol class="flex items-center gap-2 text-xs font-bold sm:gap-3 sm:text-sm" aria-label="Progress">
                 <li><a href="{{ $editUrl }}" class="flex items-center gap-2 text-navy-500 hover:text-navy-950"><span class="grid h-7 w-7 place-items-center rounded-full bg-navy-950 text-white"><i data-lucide="check" class="h-4 w-4"></i></span>Booking</a></li>
                 <li class="h-px w-6 bg-navy-200 sm:w-10" aria-hidden="true"></li>
@@ -30,6 +31,7 @@
                 <li class="h-px w-6 bg-navy-200 sm:w-10" aria-hidden="true"></li>
                 <li class="flex items-center gap-2 text-navy-400"><span class="grid h-7 w-7 place-items-center rounded-full bg-navy-100">3</span>Confirmed</li>
             </ol>
+            <p class="inline-flex items-center gap-2 self-start text-xs font-semibold text-emerald-700 md:self-auto"><i data-lucide="lock" class="h-3.5 w-3.5"></i>Secure, encrypted checkout</p>
         </div>
     </section>
 
@@ -39,6 +41,11 @@
                 <div>
                     <h1 class="font-display text-4xl text-navy-950 md:text-5xl">Secure checkout</h1>
                     <p class="mt-2 text-navy-500">{{ auth()->check() ? 'Check your trip, then continue to pay.' : 'Log in or create a free account to book — it keeps your trips and receipts in one place.' }}</p>
+                    <ul class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-navy-600">
+                        <li class="inline-flex items-center gap-1.5"><i data-lucide="ship-wheel" class="h-4 w-4 text-brass-500"></i>Captain included</li>
+                        <li class="inline-flex items-center gap-1.5"><i data-lucide="cloud-sun" class="h-4 w-4 text-brass-500"></i>Weather guarantee</li>
+                        <li class="inline-flex items-center gap-1.5"><i data-lucide="badge-check" class="h-4 w-4 text-brass-500"></i>Instant confirmation</li>
+                    </ul>
                 </div>
 
                 @auth
@@ -92,6 +99,7 @@
                             </div>
                             <p class="mt-2 text-xs text-navy-500">Paid in full at checkout. Add-ons, gratuity and promo codes are on the next step.</p>
                         </div>
+                        <a href="tel:{{ $business['phone_href'] }}" class="flex items-center justify-center gap-2 border-t border-navy-100 bg-shell px-5 py-3.5 text-xs font-semibold text-navy-600 transition hover:text-navy-950"><i data-lucide="phone" class="h-3.5 w-3.5 text-brass-500"></i>Questions before you book? Call {{ $business['phone'] }}</a>
                     </div>
                 </div>
             </aside>

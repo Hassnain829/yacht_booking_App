@@ -135,7 +135,7 @@ class ListingController extends Controller
                     'submit' => route('listing.submit', $boat),
                     'standards' => route('legal.terms'),
                 ],
-                'images' => ['wake' => asset('images/wake.jpg'), 'hero' => asset('images/hero-poster.jpg')],
+                'images' => ['panel' => asset('images/site/list-boat-panel.webp'), 'hero' => asset('images/hero-poster.jpg')],
             ],
         ]);
     }

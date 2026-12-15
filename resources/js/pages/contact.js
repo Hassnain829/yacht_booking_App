@@ -5,7 +5,8 @@ import { setFieldError } from '../ui/field-errors.js';
 /**
  * Contact form (PLAN 9.1): friendly checks first (the server validates again), then POST /contact — stored, the
  * business emailed and the sender sent an auto-reply. The server's 422 errors go next to their fields; a bot (the
- * honeypot) hears the same "sent" answer from the server. Turnstile's field is sent when the widget is on.
+ * honeypot) hears the same "sent" answer from the server. Turnstile's field is sent when the widget is on. Since 10.A the
+ * group size and experience are radio pills and the date is the site's calendar (a hidden YYYY-MM-DD input).
  */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MESSAGES = {
@@ -67,8 +68,8 @@ async function send(form, success) {
             email: F.email.value.trim(),
             phone: F.phone.value.trim() || null,
             date: F.date.value || null,
-            guests: F.guests.value || null,
-            experience: F.experience.value || null,
+            guests: F.guests?.value || null, // radio pills: the checked one's value
+            experience: F.experience?.value || null,
             message: F.message.value.trim(),
             website: F.website.value,
             'cf-turnstile-response': F['cf-turnstile-response']?.value ?? null,
@@ -78,6 +79,9 @@ async function send(form, success) {
         success.classList.remove('hidden');
         success.focus();
         form.reset();
+        // The calendar's input is hidden, and reset() keeps a hidden input's value: clear it, then repaint the picker.
+        F.date.value = '';
+        F.date.dispatchEvent(new Event('change'));
     } catch (error) {
         let shown = false;
         if (error instanceof HttpError && error.isValidation) {

@@ -23,6 +23,9 @@
     $estimate = App\Support\Listing\EarningsEstimate::monthlyCents((int) $value('length_ft') ?: null, (int) $value('year') ?: null, $startData['commissionBp']);
     $years = range($startData['year'] + 1, $startData['year'] - 75);
     $field = 'mt-2 w-full rounded-xl border border-navy-200 bg-white px-4 py-3.5 text-sm text-navy-950 placeholder:text-navy-300 focus:border-navy-950 focus:outline-hidden focus:ring-4 focus:ring-navy-100';
+    // 10.A: the selects are the site's dropdowns (ui/select-menu.js) inside a field box (data-field) that looks like the inputs.
+    $box = 'mt-2 flex items-center gap-3 rounded-xl border border-navy-200 bg-white px-4 py-3.5 transition hover:border-navy-400 focus-within:border-navy-950 focus-within:ring-4 focus-within:ring-navy-100';
+    $control = 'w-full min-w-0 cursor-pointer bg-transparent text-sm text-navy-950 focus:outline-hidden';
     $guest = $user === null;
     $boatName = trim($value('year').' '.($value('make') === 'Other' ? $value('make_other') : $value('make')).' '.$value('model'));
 @endphp
@@ -45,8 +48,9 @@
 @section('content')
     <div class="grid grid-cols-1 lg:min-h-[calc(100vh-4rem)] lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <section class="relative isolate overflow-hidden bg-navy-950 text-white lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)]">
-            <img src="{{ asset('images/wake.jpg') }}" alt="" class="absolute inset-0 -z-20 h-full w-full object-cover opacity-15">
-            <div class="absolute inset-0 -z-10 bg-gradient-to-br from-navy-950 via-navy-950/95 to-navy-800/90"></div>
+            <img src="{{ asset('images/site/list-boat-panel.webp') }}" alt="" class="absolute inset-0 -z-20 h-full w-full object-cover opacity-30">
+            <div class="absolute inset-0 -z-10 bg-gradient-to-br from-navy-950 via-navy-950/90 to-navy-900/75"></div>
+            <div class="pointer-events-none absolute -left-24 -top-24 -z-10 h-72 w-72 rounded-full bg-brass-400/10 blur-3xl"></div>
             <div class="pointer-events-none absolute -bottom-32 -right-32 -z-10 h-96 w-96 rounded-full bg-brass-400/15 blur-3xl"></div>
             <div class="no-scrollbar flex h-full flex-col justify-center overflow-y-auto px-6 py-10 sm:px-10 md:py-14 xl:px-20">
                 <p class="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.25em] text-brass-300"><span class="h-px w-8 bg-brass-400"></span>List your boat</p>
@@ -85,49 +89,58 @@
                     </div>
                 @endif
 
-                <form id="start-form" method="{{ $guest ? 'GET' : 'POST' }}" action="{{ $guest ? route('list-your-boat') : route('listing.store') }}" class="space-y-5" data-start="{{ json_encode($startData) }}">
+                <form id="start-form" novalidate method="{{ $guest ? 'GET' : 'POST' }}" action="{{ $guest ? route('list-your-boat') : route('listing.store') }}" class="space-y-5" data-start="{{ json_encode($startData) }}">
                     @unless ($guest)
                         @csrf
                         <input type="hidden" name="idempotency_key" value="{{ Str::uuid() }}">
                     @endunless
                     <h2 class="text-lg font-extrabold text-navy-950">Your boat</h2>
-                    <label class="block">
-                        <span class="text-sm font-bold text-navy-800">Where is your boat kept? <span class="text-brass-600">*</span></span>
-                        <select name="harbor" required class="{{ $field }}">
+                    <div>
+                        <label for="ls-harbor" class="text-sm font-bold text-navy-800">Where is your boat kept? <span class="text-brass-600">*</span></label>
+                        <div class="{{ $box }}" data-field>
+                        <i data-lucide="map-pin" class="h-4 w-4 shrink-0 text-brass-500"></i>
+                        <select id="ls-harbor" name="harbor" required data-select-menu class="{{ $control }}">
                             <option value="">Select…</option>
                             @foreach ($harbors as $harbor)
                                 <option value="{{ $harbor->slug }}" @selected($value('harbor') === $harbor->slug)>{{ $harbor->listingLabel() }}</option>
                             @endforeach
                             <option value="other" @selected($value('harbor') === 'other')>Another marina or address in the Chicago area</option>
                         </select>
+                        </div>
                         @error('harbor')<span class="mt-1.5 block text-xs font-semibold text-red-600" data-field-error>{{ $message }}</span>@enderror
-                    </label>
+                    </div>
                     <div class="grid gap-5 sm:grid-cols-2">
-                        <label class="block">
-                            <span class="text-sm font-bold text-navy-800">Year <span class="text-brass-600">*</span></span>
-                            <select name="year" required class="{{ $field }}" data-estimate-input>
+                        <div>
+                            <label for="ls-year" class="text-sm font-bold text-navy-800">Year <span class="text-brass-600">*</span></label>
+                            <div class="{{ $box }}" data-field>
+                            <i data-lucide="calendar-days" class="h-4 w-4 shrink-0 text-brass-500"></i>
+                            <select id="ls-year" name="year" required data-select-menu class="{{ $control }}" data-estimate-input>
                                 <option value="">Select…</option>
                                 @foreach ($years as $year)
                                     <option value="{{ $year }}" @selected((string) $value('year') === (string) $year)>{{ $year }}</option>
                                 @endforeach
                             </select>
+                            </div>
                             @error('year')<span class="mt-1.5 block text-xs font-semibold text-red-600" data-field-error>{{ $message }}</span>@enderror
-                        </label>
+                        </div>
                         <label class="block">
                             <span class="text-sm font-bold text-navy-800">Length (ft) <span class="text-brass-600">*</span></span>
                             <input type="number" name="length_ft" required min="8" max="400" inputmode="numeric" value="{{ $value('length_ft') }}" placeholder="e.g. 38" class="{{ $field }}" data-estimate-input>
                             @error('length_ft')<span class="mt-1.5 block text-xs font-semibold text-red-600" data-field-error>{{ $message }}</span>@enderror
                         </label>
-                        <label class="block">
-                            <span class="text-sm font-bold text-navy-800">Make <span class="text-brass-600">*</span></span>
-                            <select name="make" required class="{{ $field }}" data-make>
+                        <div>
+                            <label for="ls-make" class="text-sm font-bold text-navy-800">Make <span class="text-brass-600">*</span></label>
+                            <div class="{{ $box }}" data-field>
+                            <i data-lucide="sailboat" class="h-4 w-4 shrink-0 text-brass-500"></i>
+                            <select id="ls-make" name="make" required data-select-menu class="{{ $control }}" data-make>
                                 <option value="">Select…</option>
                                 @foreach ($makes as $make)
                                     <option value="{{ $make }}" @selected($value('make') === $make)>{{ $make }}</option>
                                 @endforeach
                             </select>
+                            </div>
                             @error('make')<span class="mt-1.5 block text-xs font-semibold text-red-600" data-field-error>{{ $message }}</span>@enderror
-                        </label>
+                        </div>
                         <label @class(['block', 'hidden' => $value('make') !== 'Other']) data-make-other>
                             <span class="text-sm font-bold text-navy-800">Enter the make <span class="text-brass-600">*</span></span>
                             <input type="text" name="make_other" maxlength="60" value="{{ $value('make_other') }}" class="{{ $field }}">

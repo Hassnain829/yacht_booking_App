@@ -36,6 +36,54 @@ export default function listStart() {
     form.addEventListener('input', (event) => {
         if (event.target instanceof Element && event.target.matches('[data-estimate-input]')) paint();
     });
+
+    // 10.A: the form is `novalidate` (the harbor / year / make selects are hidden behind the site's dropdowns, where the
+    // browser's own bubble can't point): required answers are checked here first; the server validates everything again.
+    const problem = (el) => {
+        if (!el.required || el.disabled || el.closest('.hidden')) return '';
+        if (!String(el.value).trim()) return el instanceof HTMLSelectElement ? 'Please choose one' : 'Please fill this in';
+        if (el instanceof HTMLInputElement && !el.checkValidity()) return el.name === 'length_ft' ? 'Enter a length between 8 and 400 ft' : 'Please check this';
+        return '';
+    };
+    const mark = (el, message) => {
+        const box = el.closest('[data-field]') ?? el;
+        box.classList.toggle('border-red-400', Boolean(message));
+        box.classList.toggle('border-navy-200', !message);
+        const id = `${el.name}-check`;
+        let note = document.getElementById(id);
+        if (!message) {
+            note?.remove();
+            return;
+        }
+        if (!note) {
+            note = document.createElement('span');
+            note.id = id;
+            note.className = 'mt-1.5 block text-xs font-semibold text-red-600';
+            box.after(note);
+        }
+        note.textContent = message;
+    };
+    form.addEventListener('submit', (event) => {
+        const fields = [...form.elements].filter((el) => el.name && (el instanceof HTMLInputElement || el instanceof HTMLSelectElement));
+        const bad = fields.filter((el) => {
+            const message = problem(el);
+            mark(el, message);
+            return message !== '';
+        });
+        if (bad.length) {
+            event.preventDefault();
+            event.stopImmediatePropagation(); // nor open the log in dialog
+            const first = bad[0];
+            (first.closest('[data-field]')?.querySelector('button') ?? first).focus();
+        }
+    });
+    const clear = (event) => {
+        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
+            if (!problem(event.target)) mark(event.target, '');
+        }
+    };
+    form.addEventListener('change', clear);
+    form.addEventListener('input', clear);
     const dialog = document.getElementById('auth-dialog');
     if (dialog) {
         const open = () => {

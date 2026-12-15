@@ -475,6 +475,12 @@
         }
     }
 
+    /* 10.A: List your boat — the step number, large and faint, in the corner of the wizard's navy panel. */
+    .wiz-num {
+        color: transparent;
+        -webkit-text-stroke: 1.5px rgb(255 255 255 / 0.08);
+    }
+
     /* 10.A: About page — outlined promise numbers on navy; a captain without a photo gets a navy portrait with
        outlined brass initials. */
     .promise-num {
@@ -648,4 +654,10 @@
         opacity: 1;
         transform: none;
     }
+}
+
+/* 10.A: a dropdown's field box (ui/select-menu.js) turns red when its hidden select is marked invalid (the listing
+   wizard marks the select itself). Unlayered so it wins over the box's border colour utility. */
+[data-field]:has(select[aria-invalid='true']) {
+    border-color: var(--color-red-400);
 }

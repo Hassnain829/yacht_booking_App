@@ -17,6 +17,7 @@ import { formatCents, formatBp } from '../lib/money.js';
 import { formatDate, formatTime } from '../lib/dates.js';
 import { http, HttpError, newIdempotencyKey } from '../lib/http.js';
 import { listingTitle } from '../lib/listing.js';
+import { initSelectMenus } from '../ui/select-menu.js';
 import { dollarsToCents, charterCents, ownerNetCents, weekendRateCents, estimateMonthlyCents } from '../lib/owner-estimate.js';
 
 const DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
@@ -167,6 +168,7 @@ export default function listBoat() {
     /* UI building blocks (same look as the rest of the site)              */
     /* ------------------------------------------------------------------ */
     const inputCls = 'mt-2 w-full rounded-xl border border-navy-200 bg-white px-4 py-3.5 text-sm text-navy-950 placeholder:text-navy-300 focus:border-navy-950 focus:outline-hidden focus:ring-4 focus:ring-navy-100 disabled:bg-navy-50';
+    const selectBoxCls = 'mt-2 flex items-center rounded-xl border border-navy-200 bg-white px-4 py-3.5 transition hover:border-navy-400 focus-within:border-navy-950 focus-within:ring-4 focus-within:ring-navy-100';
     const badge = (t) => html`<span class="rounded-md bg-brass-400 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-navy-950">${t}</span>`;
     const radioDot = (on) => html`<span class="grid h-5 w-5 shrink-0 place-items-center rounded-full ring-2 ${on ? 'ring-brass-400' : 'ring-navy-300'}">${on ? trusted('<span class="h-2.5 w-2.5 rounded-full bg-brass-400"></span>') : ''}</span>`;
     const checkBox = (on) => html`<span class="grid h-5 w-5 shrink-0 place-items-center rounded-md ${on ? 'bg-brass-400 text-navy-950' : 'bg-white ring-2 ring-navy-200'}">${on ? trusted('<i data-lucide="check" class="h-3.5 w-3.5"></i>') : ''}</span>`;
@@ -178,10 +180,12 @@ export default function listBoat() {
         const cls = `${inputCls} ${error ? 'border-red-400' : ''}`;
         let control;
         if (options) {
-            control = html`<select ${common} class="${cls}"><option value="">Select…</option>${options.map((o) => {
+            // 10.A: the site's dropdown (ui/select-menu.js, set up after each render) in a box like the inputs; the select
+            // keeps the value and fires "change" as before. An error colours the box through CSS (aria-invalid).
+            control = html`<div class="${selectBoxCls}" data-field><select ${common} data-select-menu aria-label="${label}" class="w-full min-w-0 cursor-pointer bg-transparent text-sm text-navy-950 focus:outline-hidden"><option value="">Select…</option>${options.map((o) => {
                 const [val, lbl] = Array.isArray(o) ? o : [o, o];
                 return html`<option value="${val}" ${String(v) === String(val) ? trusted('selected') : ''}>${lbl}</option>`;
-            })}</select>`;
+            })}</select></div>`;
         } else if (type === 'textarea') {
             control = html`<textarea ${common} rows="9" placeholder="${placeholder}" class="${cls}">${v}</textarea>`;
         } else {
@@ -782,7 +786,7 @@ export default function listBoat() {
         const live = LIVE.includes(s.original_status);
         return html`
         <section class="relative isolate overflow-hidden bg-navy-950 py-16 text-white md:py-20">
-            <img src="${safeUrl(data.images.wake)}" alt="" class="absolute inset-0 -z-20 h-full w-full object-cover opacity-25">
+            <img src="${safeUrl(data.images.panel)}" alt="" class="absolute inset-0 -z-20 h-full w-full object-cover opacity-25">
             <div class="absolute inset-0 -z-10 bg-gradient-to-r from-navy-950 via-navy-950/80 to-navy-900/40"></div>
             <div class="container max-w-6xl">
                 <p class="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.3em] text-brass-300"><span class="h-px w-10 bg-brass-400"></span>Review and submit</p>
@@ -902,17 +906,23 @@ export default function listBoat() {
         const L = st.left();
         const secSteps = active().filter((x) => x.section === st.section);
         const eyebrow = L.eyebrow || (st.section >= 1 && st.section <= 3 ? `${SECTIONS[st.section - 1]} · ${secSteps.indexOf(st) + 1} of ${secSteps.length}` : '');
+        // 10.A polish: the photo shows through the navy, the step's number sits large and faint in the corner, and the
+        // panel ends with "saved as you go" (Continue queues the save; Save and exit sends it at once).
+        const stepNo = st.section >= 1 && st.section <= 3 ? String(secSteps.indexOf(st) + 1).padStart(2, '0') : '';
         return html`
         <div class="grid lg:min-h-[calc(100vh-9rem)] lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
             <section class="relative isolate overflow-hidden bg-navy-950 text-white lg:sticky lg:top-16 lg:h-[calc(100vh-9rem)]">
-                <img src="${safeUrl(data.images.wake)}" alt="" class="absolute inset-0 -z-20 h-full w-full object-cover opacity-15">
-                <div class="absolute inset-0 -z-10 bg-gradient-to-br from-navy-950 via-navy-950/95 to-navy-800/90"></div>
+                <img src="${safeUrl(data.images.panel)}" alt="" class="absolute inset-0 -z-20 h-full w-full object-cover opacity-30">
+                <div class="absolute inset-0 -z-10 bg-gradient-to-br from-navy-950 via-navy-950/90 to-navy-900/75"></div>
+                <div class="pointer-events-none absolute -left-24 -top-24 -z-10 h-72 w-72 rounded-full bg-brass-400/10 blur-3xl"></div>
                 <div class="pointer-events-none absolute -bottom-32 -right-32 -z-10 h-96 w-96 rounded-full bg-brass-400/15 blur-3xl"></div>
+                ${stepNo ? html`<span class="wiz-num pointer-events-none absolute -bottom-6 right-4 -z-10 hidden font-display text-[11rem] leading-none lg:block" aria-hidden="true">${stepNo}</span>` : ''}
                 <div class="no-scrollbar flex h-full flex-col justify-center overflow-y-auto px-6 py-10 sm:px-10 md:py-14 xl:px-20">
                     ${eyebrow ? html`<p class="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.25em] text-brass-300"><span class="h-px w-8 bg-brass-400"></span>${eyebrow}</p>` : ''}
                     <h1 class="mt-4 font-display text-3xl leading-tight md:text-5xl md:leading-none">${L.title}</h1>
                     ${L.text ? html`<div class="mt-5 max-w-lg text-sm leading-relaxed text-white/70 md:text-base md:leading-6">${L.text}</div>` : ''}
                     ${L.tips || ''}
+                    <p class="mt-10 hidden items-center gap-2 text-xs font-semibold text-white/45 lg:flex"><i data-lucide="circle-check" class="h-4 w-4 text-brass-300"></i>Your draft is saved as you go — leave any time with Save and exit.</p>
                 </div>
             </section>
             <section class="flex bg-white px-5 py-10 sm:px-10 md:py-14 lg:items-center xl:px-16">
@@ -941,12 +951,12 @@ export default function listBoat() {
         });
         return html`
             <div class="flex h-20 items-center gap-3 px-3 sm:gap-6 sm:px-6 md:px-8">
-                <button type="button" data-back class="grid h-12 w-12 shrink-0 place-items-center rounded-xl border-2 border-navy-200 text-navy-700 transition hover:border-navy-950 hover:text-navy-950" aria-label="Back"><i data-lucide="chevron-left" class="h-5 w-5"></i></button>
+                <button type="button" data-back class="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-navy-200 text-navy-700 transition hover:border-navy-950 hover:bg-navy-950 hover:text-white" aria-label="Back"><i data-lucide="arrow-left" class="h-5 w-5"></i></button>
                 <div class="min-w-0 flex-1 ${st.section === 0 ? 'invisible' : ''}">
                     <p class="mb-1.5 truncate text-[11px] font-bold text-navy-950 md:hidden">${SECTIONS[Math.max(0, st.section - 1)]}</p>
                     <div class="flex gap-2 md:gap-4" role="progressbar" aria-label="Listing progress" aria-valuemin="1" aria-valuemax="4" aria-valuenow="${Math.max(1, Math.min(4, st.section))}">${segs}</div>
                 </div>
-                <button type="button" data-next ${valid ? '' : trusted('disabled')} class="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-brass-400 px-6 py-3.5 text-sm font-bold uppercase tracking-wider text-navy-950 shadow-glow transition hover:-translate-y-0.5 hover:bg-brass-300 disabled:cursor-not-allowed disabled:bg-navy-100 disabled:text-navy-400 disabled:shadow-none disabled:hover:translate-y-0 sm:px-8">${st.id === 'review' ? 'Submit' : 'Continue'}</button>
+                <button type="button" data-next ${valid ? '' : trusted('disabled')} class="group inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-brass-400 px-6 py-3.5 text-sm font-bold text-navy-950 shadow-glow transition hover:-translate-y-0.5 hover:bg-brass-300 disabled:cursor-not-allowed disabled:bg-navy-100 disabled:text-navy-400 disabled:shadow-none disabled:hover:translate-y-0 sm:px-8"><span data-next-label>${st.id === 'review' ? 'Submit' : 'Continue'}</span><i data-lucide="${st.id === 'review' ? 'send' : 'arrow-right'}" class="h-4 w-4 transition group-enabled:group-hover:translate-x-0.5"></i></button>
             </div>`;
     }
 
@@ -995,6 +1005,7 @@ export default function listBoat() {
         normalize();
         const st = cur();
         setHtml(root, st.layout === 'full' ? st.body() : splitHTML(st));
+        initSelectMenus(root); // before the refocus below: it moves each select into its dropdown
         const fullScreen = st.id === 'done';
         main.classList.toggle('pb-20', !fullScreen);
         $('wizard-bar').classList.toggle('hidden', fullScreen);
@@ -1180,7 +1191,7 @@ export default function listBoat() {
         const button = document.querySelector('[data-next]');
         if (button) {
             button.disabled = on || !(cur().valid ? cur().valid() : true);
-            button.textContent = on ? 'Saving…' : cur().id === 'review' ? 'Submit' : 'Continue';
+            (button.querySelector('[data-next-label]') ?? button).textContent = on ? 'Saving…' : cur().id === 'review' ? 'Submit' : 'Continue'; // keeps the arrow
         }
         $('save-exit').disabled = on;
     };
