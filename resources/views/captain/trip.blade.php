@@ -93,7 +93,7 @@
                                 <x-button type="submit" variant="outline" size="block">Give the trip back</x-button>
                             </form>
                         @else
-                            <p class="mt-2 text-sm text-navy-500">It's too close to the trip to give it back online. Please call us at <a href="tel:{{ config('site.business.phone_href') }}" class="font-bold text-navy-950 underline">{{ config('site.business.phone') }}</a>.</p>
+                            <p class="mt-2 text-sm text-navy-500">It's too close to the trip to give it back online. Please call us at <a href="tel:{{ site('phone_href') }}" class="font-bold text-navy-950 underline">{{ site('phone') }}</a>.</p>
                         @endif
                     </section>
                 @endif

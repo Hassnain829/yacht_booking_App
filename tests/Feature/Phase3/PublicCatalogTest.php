@@ -101,7 +101,7 @@ class PublicCatalogTest extends TestCase
 
         $this->assertSame([1025, 12000], [$this->catalog()->pricing()['tax_rate_bp'], $this->catalog()->pricing()['weekend_multiplier_bp']]);
         $this->assertArrayNotHasKey('deposit_bp', $this->catalog()->pricing(), 'D22: no deposit');
-        $this->get('/pricing')->assertOk()->assertSee('Taxes (10.25%)')->assertSee('Fri – Sun (+20%)');
+        $this->get('/yachts')->assertOk()->assertSee('Fri–Sun +20%');
     }
 
     public function test_the_pages_survive_an_experience_without_boats_and_a_site_without_boats(): void
@@ -111,10 +111,9 @@ class PublicCatalogTest extends TestCase
 
         Boat::query()->update(['status' => BoatStatus::Paused]); // a mass update: no model events
         PublicCatalog::flush();
-        foreach (['/', '/yachts', '/yachts?date='.now()->addWeek()->toDateString(), '/experiences', '/pricing', '/about', '/contact'] as $url) {
+        foreach (['/', '/yachts', '/yachts?date='.now()->addWeek()->toDateString(), '/experiences', '/about', '/contact'] as $url) {
             $this->get($url)->assertOk();
         }
-        $this->get('/pricing')->assertDontSee('id="estimator"', false);
         $this->get('/book')->assertRedirect('/yachts');
         $this->get('/checkout')->assertRedirect('/yachts'); // no trip: back to the fleet
     }

@@ -1,7 +1,7 @@
 @extends('layouts.app', ['title' => 'Cancellation Policy', 'description' => 'How cancellations and refunds work for yacht charters booked with Chicago Yacht Booking: Flexible, Moderate and Strict policies, weather cancellations and owner cancellations.', 'page' => 'legal'])
 
 @php
-    $b = config('site.business');
+    $b = site();
     $policies = collect(config('listing.cancellation'))->keyBy('id');
     $pricing = config('demo.pricing');
     $toc = ['overview' => 'Overview', 'policies' => 'The three policies', 'how' => 'How your refund is calculated', 'weather' => 'Weather and safety', 'owner' => 'If the boat owner cancels', 'changes' => 'Changing your date', 'how-to' => 'How to cancel', 'timing' => 'When the money arrives'];

@@ -1,29 +1,30 @@
 @extends('layouts.app', [
     'title' => 'Contact Us',
-    'description' => 'Questions, custom events or group quotes — call, email or message the Chicago Yacht Booking crew. We reply within the hour, daily 8 AM – 9 PM.',
+    'description' => 'Questions, custom events or group quotes — call, email or message the '.site('name').' crew. We reply within the hour'.(site('hours') !== '' ? ', '.site('hours') : '').'.',
     'page' => 'contact',
 ])
 
 @php
-    $business = config('site.business');
+    $business = site();
     $guestOptions = App\Services\ContactService::GUEST_RANGES;
-    // "Open now" from the business hours (config/site.php, Chicago time).
+    // "Open now" from the opening and closing times in Settings → Business details (Chicago time).
     $clock = now(config('app.display_timezone'))->format('H:i');
     $isOpen = $clock >= $business['opens'] && $clock < $business['closes'];
-    $opensAt = Carbon\CarbonImmutable::createFromFormat('H:i', $business['opens'])->format('g A');
+    $opensAt = Carbon\CarbonImmutable::createFromFormat('H:i', $business['opens'])->format(str_ends_with($business['opens'], ':00') ? 'g A' : 'g:i A');
     $ways = [
         ['icon' => 'phone', 'label' => 'Call or text', 'value' => $business['phone'], 'href' => 'tel:'.$business['phone_href'], 'note' => 'The fastest way to a charter expert'],
         ['icon' => 'mail', 'label' => 'Email', 'value' => $business['email'], 'href' => 'mailto:'.$business['email'], 'note' => 'For quotes, invoices and anything in writing'],
-        ['icon' => 'clock', 'label' => 'Hours', 'value' => $business['hours'], 'href' => null, 'note' => 'Chicago time, seven days a week'],
+        ['icon' => 'clock', 'label' => 'Hours', 'value' => $business['hours'], 'href' => null, 'note' => 'Chicago time'],
         ['icon' => 'map-pin', 'label' => 'Main office', 'value' => $business['office'], 'href' => 'https://www.google.com/maps/search/?api=1&query='.urlencode($business['office']), 'note' => 'Visits by appointment'],
     ];
+    $ways = array_values(array_filter($ways, fn (array $way) => $way['value'] !== '')); // a detail left empty in Settings isn't shown
     $pill = 'cursor-pointer rounded-full border border-navy-200 bg-white px-4 py-2 text-sm font-semibold text-navy-700 transition hover:border-navy-950 has-[:checked]:border-navy-950 has-[:checked]:bg-navy-950 has-[:checked]:text-white has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brass-200';
     $legend = 'text-sm font-bold text-navy-800';
 @endphp
 
 @section('content')
     <x-page-hero image="images/site/contact-hero.webp" crumb="Contact Us" image-class="opacity-50" overlay-class="from-navy-950/85 via-navy-950/40 to-navy-950"
-                 intro="Questions, custom events or group quotes — our crew replies within the hour, every day from 8 AM to 9 PM.">
+                 intro="Questions, custom events or group quotes — our crew replies within the hour{{ $business['hours'] !== '' ? ' ('.$business['hours'].')' : '' }}.">
         Let's plan your <em>day on the water</em>
     </x-page-hero>
 
@@ -131,10 +132,12 @@
                 </div>
             </div>
 
-            {{-- The office (config/site.php), not a harbor from the admin: the map always matches "Main office". --}}
-            <div class="reveal overflow-hidden rounded-[1.75rem] ring-1 ring-navy-100 lg:col-start-1 lg:row-start-2 lg:self-start">
-                <iframe title="Map of our main office, {{ $business['office'] }}" src="https://www.google.com/maps?q={{ urlencode($business['office']) }}&amp;output=embed" class="h-64 w-full border-0 grayscale-[30%]" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-            </div>
+            {{-- The office (Settings → Business details), not a harbor from the admin: the map always matches "Main office". --}}
+            @if ($business['office'] !== '')
+                <div class="reveal overflow-hidden rounded-[1.75rem] ring-1 ring-navy-100 lg:col-start-1 lg:row-start-2 lg:self-start">
+                    <iframe title="Map of our main office, {{ $business['office'] }}" src="https://www.google.com/maps?q={{ urlencode($business['office']) }}&amp;output=embed" class="h-64 w-full border-0 grayscale-[30%]" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+                </div>
+            @endif
         </div>
     </section>
 

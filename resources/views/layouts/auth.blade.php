@@ -25,7 +25,7 @@
             <img src="{{ asset($authImage ?? 'images/yacht-golden-hour.jpg') }}" alt="" class="absolute inset-0 -z-20 h-full w-full object-cover opacity-60">
             <div class="absolute inset-0 -z-10 bg-gradient-to-t from-navy-950 via-navy-950/60 to-navy-950/10"></div>
             <div class="p-12 xl:p-16">
-                <p class="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.3em] text-brass-300"><span class="h-px w-10 bg-brass-400"></span>{{ config('site.business.name') }}</p>
+                <p class="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.3em] text-brass-300"><span class="h-px w-10 bg-brass-400"></span>{{ site('name') }}</p>
                 <p class="mt-4 max-w-md font-display text-4xl leading-tight">{{ $panelTitle ?? 'Your private day on Lake Michigan starts here.' }}</p>
                 <ul class="mt-8 space-y-3 text-sm text-white/80">
                     <li class="flex items-center gap-3"><i data-lucide="ship-wheel" class="h-5 w-5 text-brass-300"></i>A licensed USCG captain on every trip</li>

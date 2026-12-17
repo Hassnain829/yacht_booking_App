@@ -3,7 +3,7 @@
     navy after 40px of scroll (resources/js/ui/header.js), or always solid when $solid is true.
 --}}
 @php
-    $business = config('site.business');
+    $business = site();
     // The promo bar comes from Admin → Promo codes since 10.B.4 (App\Support\PromoBar): only while that code works.
     $promo = app(App\Support\PromoBar::class)->current();
     $showPromo = $promo !== null && request()->cookie('promo_hidden') !== $promo['id'];

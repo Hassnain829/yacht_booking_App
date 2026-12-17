@@ -34,7 +34,6 @@ class LayoutTest extends TestCase
             'yachts' => ['/yachts', 'Yachts'],
             'yacht detail' => ['/yachts/azure', 'Yachts'],
             'experiences' => ['/experiences', 'Experiences'],
-            'pricing' => ['/pricing', 'Pricing'],
             'about' => ['/about', 'About Us'],
             'contact' => ['/contact', 'Contact Us'],
             'my boats' => ['/owner/boats', 'List Your Boat'],

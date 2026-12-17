@@ -24,7 +24,7 @@ class RefundDeclined extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         $booking = $this->refund->loadMissing('booking')->booking;
-        $business = config('site.business');
+        $business = site();
 
         return (new MailMessage)
             ->subject("About your refund: {$booking->reference}")

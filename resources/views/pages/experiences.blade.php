@@ -5,7 +5,7 @@
 ])
 
 @php
-    $business = config('site.business');
+    $business = site();
     $chipOn = 'inline-flex shrink-0 items-center gap-2 rounded-full bg-navy-950 px-5 py-2.5 text-sm font-bold text-white';
     $chipOff = 'inline-flex shrink-0 items-center gap-2 rounded-full border border-navy-200 px-5 py-2.5 text-sm font-bold text-navy-700 hover:border-navy-950';
     $categories = App\Http\Controllers\ExperienceController::CATEGORIES;

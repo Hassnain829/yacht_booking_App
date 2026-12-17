@@ -51,8 +51,17 @@ class SettingsService
             'business_phone' => '(312) 555-0148',
             'business_office' => 'DuSable Harbor, Chicago, IL 60601',
             'business_hours' => 'Daily 8:00 AM – 9:00 PM',
-            'business_tagline' => 'Private yacht charters on Lake Michigan and the Chicago River.',
-            'social_links' => [],
+            'business_opens' => '08:00',
+            'business_closes' => '21:00',
+            'business_tagline' => 'Private yacht charters on Lake Michigan and the Chicago River. Licensed captains, transparent pricing and instant online booking — seven days a week.',
+            'social_instagram' => '',
+            'social_facebook' => '',
+            'social_youtube' => '',
+        ],
+        // 10.C.2: the overall guest rating on the home and About pages (edited on Admin → Website → Reviews).
+        'reviews' => [
+            'rating_tenths' => 49,
+            'rating_count' => '1,200+',
         ],
     ];
 

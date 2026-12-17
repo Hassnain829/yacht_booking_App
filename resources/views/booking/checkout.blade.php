@@ -35,7 +35,7 @@
             .'</div>'
         );
     };
-    $business = config('site.business');
+    $business = site();
     $box = 'mt-2 flex items-center gap-3 rounded-xl border border-navy-200 bg-white px-4 py-3.5 transition hover:border-navy-400 focus-within:border-navy-950 focus-within:ring-4 focus-within:ring-navy-100';
     // Saved cards (5.3): the default one is picked when it hasn't expired; otherwise "Use a new card".
     $preferred = $savedCards->first(fn ($saved) => $saved->is_default && ! $saved->isExpired()) ?? $savedCards->first(fn ($saved) => ! $saved->isExpired());

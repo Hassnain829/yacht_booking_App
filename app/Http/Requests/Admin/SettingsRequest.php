@@ -3,7 +3,9 @@
 namespace App\Http\Requests\Admin;
 
 use App\Rules\PlainText;
+use App\Services\SettingsService;
 use App\Support\Money;
+use Illuminate\Validation\Validator;
 
 /**
  * Admin → Settings (PLAN 3.4.5). The admin types percents, dollars, hours and minutes; values() turns them into
@@ -50,7 +52,33 @@ class SettingsRequest extends SensitiveActionRequest
             'business_office' => ['nullable', 'string', 'max:160', new PlainText],
             'business_hours' => ['nullable', 'string', 'max:80', new PlainText],
             'business_tagline' => ['nullable', 'string', 'max:255', new PlainText],
+            // 10.C.1: shown on the website — the Contact page's "Open now" and the footer's social buttons.
+            'business_opens' => ['sometimes', 'required', 'date_format:H:i'],
+            'business_closes' => ['sometimes', 'required', 'date_format:H:i'],
+            'social_instagram' => ['nullable', 'string', 'max:255', 'regex:'.self::socialPattern('instagram\.com')],
+            'social_facebook' => ['nullable', 'string', 'max:255', 'regex:'.self::socialPattern('facebook\.com')],
+            'social_youtube' => ['nullable', 'string', 'max:255', 'regex:'.self::socialPattern('youtube\.com')],
         ];
+    }
+
+    /** A link to the network's own site only (https, its domain, a plain path): never another site behind the icon. */
+    private static function socialPattern(string $domain): string
+    {
+        return '/^https:\/\/(www\.)?'.$domain.'\/[A-Za-z0-9._@\-\/]{1,200}$/';
+    }
+
+    /** @return list<callable(Validator): void> */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $opens = $this->input('business_opens');
+            $closes = $this->input('business_closes');
+            $opens = is_string($opens) ? $opens : (string) app(SettingsService::class)->get('business_opens');
+            $closes = is_string($closes) ? $closes : (string) app(SettingsService::class)->get('business_closes');
+            if (! $validator->errors()->hasAny(['business_opens', 'business_closes']) && $closes <= $opens) {
+                $validator->errors()->add('business_closes', 'Closing time must be after the opening time.');
+            }
+        }];
     }
 
     /**
@@ -61,6 +89,11 @@ class SettingsRequest extends SensitiveActionRequest
         return parent::messages() + [
             'default_gratuity.in_array' => 'The default tip must be one of the options you ticked.',
             'business_phone.regex' => 'Use digits, spaces and + ( ) - only.',
+            'business_opens.date_format' => 'Pick a time, e.g. 08:00.',
+            'business_closes.date_format' => 'Pick a time, e.g. 21:00.',
+            'social_instagram.regex' => 'Paste your Instagram page link, starting with https://instagram.com/ or https://www.instagram.com/.',
+            'social_facebook.regex' => 'Paste your Facebook page link, starting with https://facebook.com/ or https://www.facebook.com/.',
+            'social_youtube.regex' => 'Paste your YouTube channel link, starting with https://youtube.com/ or https://www.youtube.com/.',
         ];
     }
 
@@ -98,6 +131,20 @@ class SettingsRequest extends SensitiveActionRequest
             'business_office' => (string) ($v('business_office') ?? ''),
             'business_hours' => (string) ($v('business_hours') ?? ''),
             'business_tagline' => (string) ($v('business_tagline') ?? ''),
-        ];
+        ] + $this->websiteDetails();
+    }
+
+    /**
+     * 10.C.1: the opening times and social links, only when the form sent them (a field the form didn't send is
+     * left as it is — never cleared by accident).
+     *
+     * @return array<string, string>
+     */
+    private function websiteDetails(): array
+    {
+        $keys = ['business_opens', 'business_closes', 'social_instagram', 'social_facebook', 'social_youtube'];
+
+        return collect($keys)->filter(fn (string $key) => $this->has($key))
+            ->mapWithKeys(fn (string $key) => [$key => (string) ($this->validated($key) ?? '')])->all();
     }
 }

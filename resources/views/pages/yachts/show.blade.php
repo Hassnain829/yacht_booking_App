@@ -7,7 +7,7 @@
 ])
 
 @php
-    $business = config('site.business');
+    $business = site();
     $harbor = $yacht->harbor;
     $available = (bool) $yacht->booking_enabled;
     $gallery = $yacht->gallery;

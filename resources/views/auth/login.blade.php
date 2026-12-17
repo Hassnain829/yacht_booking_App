@@ -14,5 +14,5 @@
         <x-button type="submit" size="block">Log in</x-button>
     </form>
 
-    <p class="mt-8 text-center text-sm text-navy-500">New to {{ config('site.business.name') }}? <a href="{{ route('register') }}" class="font-bold text-navy-950 underline-offset-2 hover:underline">Create an account</a></p>
+    <p class="mt-8 text-center text-sm text-navy-500">New to {{ site('name') }}? <a href="{{ route('register') }}" class="font-bold text-navy-950 underline-offset-2 hover:underline">Create an account</a></p>
 @endsection

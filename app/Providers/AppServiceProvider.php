@@ -15,11 +15,13 @@ use App\Models\CaptainTripOffer;
 use App\Models\CaptainUnavailability;
 use App\Models\ContactMessage;
 use App\Models\Experience;
+use App\Models\Faq;
 use App\Models\Harbor;
 use App\Models\Media;
 use App\Models\Payout;
 use App\Models\PlatformPayout;
 use App\Models\PromoCode;
+use App\Models\Review;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Payments\FakeGateway;
@@ -100,7 +102,7 @@ class AppServiceProvider extends ServiceProvider
         // The cached public catalog (3.6) is cleared after any catalog change commits. Restoring saves, and a
         // permanent delete fires `deleted`, so these two events cover the Trash too. Changes without model events
         // (pivot syncs, photo order) call PublicCatalog::flushAfterCommit() themselves.
-        foreach ([Boat::class, Captain::class, Harbor::class, Experience::class, Addon::class, Amenity::class, Media::class, CancellationPolicy::class] as $model) {
+        foreach ([Boat::class, Captain::class, Harbor::class, Experience::class, Addon::class, Amenity::class, Media::class, CancellationPolicy::class, Review::class, Faq::class] as $model) {
             $model::saved(fn () => PublicCatalog::flushAfterCommit());
             $model::deleted(fn () => PublicCatalog::flushAfterCommit());
         }
@@ -137,6 +139,8 @@ class AppServiceProvider extends ServiceProvider
             'booking_complaint' => BookingComplaint::class, // a guest's report photos (7.4)
             'payout' => Payout::class, // a withdrawal (7.5), in the audit log
             'platform_payout' => PlatformPayout::class, // "Pay out my share" (D27), in the audit log
+            'review' => Review::class, // website content (10.C.2), in the audit log
+            'faq' => Faq::class,
         ]);
     }
 

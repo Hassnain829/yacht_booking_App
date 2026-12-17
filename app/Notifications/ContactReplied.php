@@ -33,7 +33,7 @@ class ContactReplied extends Notification implements ShouldQueue
             $mail->line($this->plain($paragraph));
         }
 
-        return $mail->line('— '.config('site.business.name', 'Chicago Yacht Booking'))
+        return $mail->line('— '.site('name'))
             ->line('**Your message:** '.$this->plain(mb_strimwidth($this->contact->message, 0, 500, '…')));
     }
 }

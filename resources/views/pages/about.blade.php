@@ -5,7 +5,7 @@
 ])
 
 @php
-    $business = config('site.business');
+    $business = site();
     // Copy is fixed here until the CMS (10.C); the captains and the harbors come from the admin.
     $promises = [
         ['shield-check', 'Safety first, always', 'USCG-licensed captains, fully insured yachts, inspected safety gear and conservative weather calls. No exceptions.'],
@@ -36,7 +36,7 @@
                     <img src="{{ asset('images/site/yacht-golden.webp') }}" alt="A sailboat on calm water at sunset" loading="lazy" class="aspect-square w-full object-cover">
                 </div>
                 <div class="absolute -left-3 top-8 rounded-2xl bg-brass-400 px-5 py-4 text-navy-950 shadow-glow sm:-left-6">
-                    <p class="font-display text-4xl leading-none">2016</p>
+                    <p xasplay text-4xl leading-none">2016</p>
                     <p class="mt-1 text-[10px] font-bold uppercase tracking-[0.2em]">On the water since</p>
                 </div>
             </div>

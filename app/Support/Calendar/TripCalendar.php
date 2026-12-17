@@ -15,7 +15,7 @@ final class TripCalendar
     public static function ics(Booking $booking, ?CarbonImmutable $now = null): string
     {
         $booking->loadMissing(['boat.harbor', 'experience']);
-        $business = config('site.business');
+        $business = site();
 
         return self::event($booking, $booking->ulid, ($booking->experience?->name ?? 'Yacht charter').' on '.($booking->boat?->title ?? 'your yacht'),
             "Booking {$booking->reference} · {$booking->guests} ".($booking->guests === 1 ? 'guest' : 'guests')
@@ -30,7 +30,7 @@ final class TripCalendar
     public static function forCaptain(Booking $booking, bool $cancelled = false, ?CarbonImmutable $now = null): string
     {
         $booking->loadMissing(['boat.harbor']);
-        $business = config('site.business');
+        $business = site();
 
         return self::event($booking, 'captain-'.$booking->ulid, 'Captain: '.($booking->boat?->title ?? 'charter').' · '.$booking->reference,
             "Booking {$booking->reference} · {$booking->guests} ".($booking->guests === 1 ? 'guest' : 'guests')

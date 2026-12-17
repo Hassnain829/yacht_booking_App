@@ -33,7 +33,7 @@ class TripReminder extends Notification implements ShouldQueue
         $tz = config('app.display_timezone');
         $start = $booking->starts_at->setTimezone($tz);
         $harbor = $booking->boat?->harbor;
-        $business = config('site.business');
+        $business = site();
 
         $mail = (new MailMessage)
             ->subject('Your trip is tomorrow · '.$booking->reference)

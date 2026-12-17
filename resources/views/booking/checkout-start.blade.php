@@ -18,7 +18,7 @@
     $cover = $yacht?->cover ?? App\Services\PublicCatalog::PLACEHOLDER;
     $harbor = $yacht?->harbor;
     $exact = fn (int $cents) => money($cents);
-    $business = config('site.business');
+    $business = site();
 @endphp
 
 @section('content')

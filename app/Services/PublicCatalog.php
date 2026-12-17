@@ -9,8 +9,10 @@ use App\Models\Addon;
 use App\Models\Boat;
 use App\Models\Captain;
 use App\Models\Experience;
+use App\Models\Faq;
 use App\Models\Harbor;
 use App\Models\Media;
+use App\Models\Review;
 use App\Support\StartTimes;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -54,6 +56,9 @@ class PublicCatalog
      */
     public const CACHE_KEY = 'catalog.public.v3';
 
+    /** The website's own content (10.C: reviews, FAQs), cached apart from the catalog and cleared with it. */
+    public const CONTENT_CACHE_KEY = 'catalog.content.v1';
+
     /** @var array{harbors: list<array<string, mixed>>, experiences: list<array<string, mixed>>, addons: list<array<string, mixed>>, yachts: list<array<string, mixed>>, crew: list<array<string, mixed>>}|null */
     private ?array $payload = null;
 
@@ -65,6 +70,7 @@ class PublicCatalog
     public static function flush(): void
     {
         Cache::forget(self::CACHE_KEY);
+        Cache::forget(self::CONTENT_CACHE_KEY);
     }
 
     /** Clears the cache once the surrounding transaction commits (right away when there is none). */
@@ -168,7 +174,39 @@ class PublicCatalog
         return collect($weekdays)->map(fn ($day) => $names[(int) $day] ?? null)->filter()->join(', ', ' & ');
     }
 
-    /** Editable page content (stats, testimonials, gallery, FAQs…) — config until the CMS (Phase 10). */
+    /**
+     * The home page's guest reviews (10.C.2): the shown ones, in the admin's order — name, trip, stars and words.
+     *
+     * @return Collection<int, Fluent>
+     */
+    public function reviews(): Collection
+    {
+        return $this->built['reviews'] ??= collect($this->siteContent()['reviews'])->map(fn (array $review) => new Fluent($review));
+    }
+
+    /**
+     * The questions shown in one place (10.C.2): 'home' = the home page's FAQ, 'contact' = the Contact page's
+     * "Quick answers".
+     *
+     * @return Collection<int, Fluent>
+     */
+    public function faqs(string $place): Collection
+    {
+        return $this->built['faqs.'.$place] ??= collect($this->siteContent()['faqs'])
+            ->filter(fn (array $faq) => in_array($place, $faq['places'], true))
+            ->map(fn (array $faq) => new Fluent(['question' => $faq['question'], 'answer' => $faq['answer']]))->values();
+    }
+
+    /** The overall guest rating (Admin → Website → Reviews, saved in Settings): value 4.9, count "1,200+". */
+    public function rating(): Fluent
+    {
+        return new Fluent([
+            'value' => round(((int) $this->settings->get('rating_tenths', 49)) / 10, 1),
+            'count' => (string) $this->settings->get('rating_count', ''),
+        ]);
+    }
+
+    /** Editable page content still in demo config (stats, trusted by, gallery) until the home page editor (10.C.3–4). */
     public function content(string $key): mixed
     {
         $value = config("demo.content.$key");
@@ -185,6 +223,25 @@ class PublicCatalog
      *
      * @return array{harbors: list<array<string, mixed>>, experiences: list<array<string, mixed>>, addons: list<array<string, mixed>>, yachts: list<array<string, mixed>>, crew: list<array<string, mixed>>}
      */
+    /**
+     * Reviews and questions as plain arrays, cached for a day and cleared by their model events (flush()).
+     *
+     * @return array{reviews: list<array{name: string, trip: ?string, rating: int, quote: string}>, faqs: list<array{question: string, answer: string, places: list<string>}>}
+     */
+    private function siteContent(): array
+    {
+        return Cache::remember(self::CONTENT_CACHE_KEY, now()->addDay(), fn () => [
+            'reviews' => Review::query()->shown()->get()->map(fn (Review $review) => [
+                'name' => $review->name, 'trip' => $review->trip, 'rating' => $review->rating, 'quote' => $review->quote,
+            ])->all(),
+            'faqs' => Faq::query()->shown()->get()->map(fn (Faq $faq) => [
+                'question' => $faq->question,
+                'answer' => $faq->answer,
+                'places' => array_keys(array_filter(Faq::PLACES, fn (string $column) => (bool) $faq->getAttribute($column))),
+            ])->all(),
+        ]);
+    }
+
     private function payload(): array
     {
         return $this->payload ??= Cache::remember(self::CACHE_KEY, now()->addDay(), fn () => $this->build());

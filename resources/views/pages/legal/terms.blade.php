@@ -1,7 +1,7 @@
 @extends('layouts.app', ['title' => 'Terms of Service', 'description' => 'The terms for booking yacht charters and listing boats on Chicago Yacht Booking.', 'page' => 'legal'])
 
 @php
-    $b = config('site.business');
+    $b = site();
     $pricing = config('demo.pricing');
     $toc = ['about' => 'About us', 'accounts' => 'Your account', 'bookings' => 'Bookings and payment', 'cancellations' => 'Cancellations and refunds', 'on-board' => 'On board', 'problems' => 'If something goes wrong', 'owners' => 'Boat owners', 'liability' => 'Liability', 'changes' => 'Changes to these terms', 'contact' => 'Contact'];
 @endphp

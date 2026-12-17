@@ -31,7 +31,6 @@ class PublicPagesTest extends TestCase
             'yachts' => ['/yachts', ['Our <em>Fleet</em>', 'id="yacht-grid"', 'Compare at a glance']],
             'yacht' => ['/yachts/azure', ['The Azure', 'id="booking-card"', 'Experiences on this yacht', 'Things to know', 'Departure location']],
             'experiences' => ['/experiences', ['Experiences <em>&amp; Events</em>', 'id="fireworks"', 'Trips from', 'The experience is free']],
-            'pricing' => ['/pricing', ['Real examples', 'id="estimator"', 'Yacht rates', 'id="policies"']],
             'about' => ['/about', ['at your service', 'Captains who love this lake', 'Four Chicago harbors']],
             'contact' => ['/contact', ['Send us a message', 'name="_token"', 'name="website"', 'Quick answers']],
         ];
@@ -108,7 +107,7 @@ class PublicPagesTest extends TestCase
 
     public function test_embedded_page_data_is_valid_escaped_json(): void
     {
-        foreach (['/yachts/azure' => 'data-booking-card', '/pricing' => 'data-estimator'] as $url => $attribute) {
+        foreach (['/yachts/azure' => 'data-booking-card'] as $url => $attribute) {
             $html = $this->get($url)->getContent();
             $this->assertMatchesRegularExpression('/'.$attribute.'="([^"]+)"/', $html);
             preg_match('/'.$attribute.'="([^"]+)"/', $html, $match);
@@ -130,13 +129,11 @@ class PublicPagesTest extends TestCase
         $this->assertSame(['playpen', 'celebration'], array_values($visible));
     }
 
-    public function test_pricing_examples_use_the_server_calculator(): void
+    public function test_the_removed_pricing_page_sends_old_links_to_the_fleet(): void
     {
-        $this->get('/pricing')
-            ->assertSee('Most booked')
-            ->assertSee('Sunset for Two')
-            ->assertSee('Corporate Cruise')
-            ->assertSee('yachts/azure?experience=playpen&amp;hours=4&amp;guests=12&amp;addons=lilypad#book', false); // the package's add-on, untickable at checkout
+        $this->get('/pricing')->assertStatus(301)->assertRedirect('/yachts'); // 10.C.1: removed, the user's decision
+        $this->get('/')->assertDontSee('/pricing"', false);
+        $this->get('/sitemap.xml')->assertDontSee('/pricing');
     }
 
     /** Number of fleet cards carrying the `hidden` attribute (not the overflow-hidden class). */

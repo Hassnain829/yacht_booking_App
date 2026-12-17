@@ -2,7 +2,7 @@
     {{-- Header --}}
     <x-slot:header>
         <x-mail::header :url="config('app.url')">
-            {{ config('site.business.name') }}
+            {{ site('name') }}
         </x-mail::header>
     </x-slot:header>
 
@@ -21,8 +21,8 @@
     {{-- Footer --}}
     <x-slot:footer>
         <x-mail::footer>
-            {{ config('site.business.name') }} · {{ config('site.business.office') }} · {{ config('site.business.phone') }} · {{ config('site.business.email') }}
-            © {{ date('Y') }} {{ config('site.business.name') }}. All rights reserved.
+            {{ site('name') }} · {{ site('office') }} · {{ site('phone') }} · {{ site('email') }}
+            © {{ date('Y') }} {{ site('name') }}. All rights reserved.
         </x-mail::footer>
     </x-slot:footer>
 </x-mail::layout>

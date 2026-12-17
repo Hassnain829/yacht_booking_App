@@ -62,7 +62,7 @@ class AdminSettingsTest extends TestCase
     public function test_every_number_has_a_live_example_and_the_business_tab_says_what_is_used(): void
     {
         $html = $this->actingAs($this->admin)->get('/admin/settings')->assertOk()
-            ->assertSee('Team alerts (new bookings, refunds, reports, captain changes) and contact form messages go here')
+            ->assertSee('Team alerts (new bookings, refunds, reports, captain changes) and contact form messages also go here')->assertSee('A change shows on the website as soon as you save.')
             ->assertSee('data-setting-row', false)->assertSee('Change')
             ->assertSee('data-page="admin-settings"', false)->getContent();
 

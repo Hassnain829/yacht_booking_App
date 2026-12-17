@@ -49,23 +49,28 @@
             ['extension_hold_minutes', 'Extension hold', $settings['extension_hold_minutes'], 'min', 5, 30, '1', 'How long the extra time is kept while the guest pays.'],
             ['extension_max_trip_hours', 'Longest trip', $settings['extension_max_trip_hours'], 'hours', 2, 24, '1', 'A trip can\'t be extended past this length.'],
         ]],
-        'business' => ['Business details', 'building-2', 'Your business email for team alerts, and your contact details.', []],
+        'business' => ['Business details', 'building-2', 'Your contact details on the website, in emails and on receipts — and the email for team alerts.', []],
     ];
     // Business rows = [form name, label, value, type, max length, required, plain words]
     $businessRows = [
-        ['business_email', 'Business email', $settings['business_email'], 'email', 254, true, 'Team alerts (new bookings, refunds, reports, captain changes) and contact form messages go here, and also to your bell.'],
-        ['business_name', 'Business name', $settings['business_name'], 'text', 80, true, 'Your business\'s name.'],
-        ['business_phone', 'Phone', $settings['business_phone'], 'tel', 30, true, 'Digits, spaces and + ( ) - only.'],
-        ['business_hours', 'Opening hours', $settings['business_hours'], 'text', 80, false, 'For example: Daily 8:00 AM – 9:00 PM.'],
-        ['business_office', 'Office address', $settings['business_office'], 'text', 160, false, 'Where you can be visited.'],
-        ['business_tagline', 'Tagline', $settings['business_tagline'], 'text', 255, false, 'One line about the business.'],
+        ['business_email', 'Business email', $settings['business_email'], 'email', 254, true, 'Shown on the website (footer, Contact page) and in emails. Team alerts (new bookings, refunds, reports, captain changes) and contact form messages also go here and to your bell.'],
+        ['business_name', 'Business name', $settings['business_name'], 'text', 80, true, 'In the footer, emails, receipts and the legal pages.'],
+        ['business_phone', 'Phone', $settings['business_phone'], 'tel', 30, true, 'In the header, footer, Contact page, checkout, emails and receipts. Digits, spaces and + ( ) - only.'],
+        ['business_hours', 'Opening hours', $settings['business_hours'], 'text', 80, false, 'As guests read it, in the footer and on the Contact page. For example: Daily 8:00 AM – 9:00 PM. Leave empty to hide it.'],
+        ['business_opens', 'Opens at', $settings['business_opens'], 'time', 5, true, 'Chicago time. The Contact page says "Open now" between this and the closing time.'],
+        ['business_closes', 'Closes at', $settings['business_closes'], 'time', 5, true, 'Chicago time. Keep both in step with the opening hours above.'],
+        ['business_office', 'Office address', $settings['business_office'], 'text', 160, false, 'In the footer and on the Contact page, with a map. Leave empty to hide both.'],
+        ['business_tagline', 'Tagline', $settings['business_tagline'], 'text', 255, false, 'The line under the logo in the footer.'],
+        ['social_instagram', 'Instagram', $settings['social_instagram'], 'url', 255, false, 'Your page\'s link (https://instagram.com/…). Shows a button in the footer and the handle above the home page photos. Leave empty to hide it.'],
+        ['social_facebook', 'Facebook', $settings['social_facebook'], 'url', 255, false, 'Your page\'s link (https://facebook.com/…). Shows a button in the footer. Leave empty to hide it.'],
+        ['social_youtube', 'YouTube', $settings['social_youtube'], 'url', 255, false, 'Your channel\'s link (https://youtube.com/…). Shows a button in the footer. Leave empty to hide it.'],
     ];
     $fieldsOf = [
         'booking' => ['tax_rate', 'weekend_markup', 'hold_minutes', 'gratuity_options', 'gratuity_options.*', 'default_gratuity'],
         'owners' => ['commission', 'payout_delay_hours', 'complaint_window_hours', 'min_withdrawal'],
         'captains' => ['captain_offer_hours', 'captain_release_hours', 'captain_ack_reminder_hours', 'captain_turnaround_minutes'],
         'extensions' => ['extension_cutoff_minutes', 'extension_hold_minutes', 'extension_max_trip_hours'],
-        'business' => ['business_name', 'business_email', 'business_phone', 'business_hours', 'business_office', 'business_tagline'],
+        'business' => ['business_name', 'business_email', 'business_phone', 'business_hours', 'business_opens', 'business_closes', 'business_office', 'business_tagline', 'social_instagram', 'social_facebook', 'social_youtube'],
     ];
     $errorCount = fn (string $tab) => collect($fieldsOf[$tab])->filter(fn ($name) => $errors->has($name))->count();
     // Open the first tab with an error; else the one in the address (kept after saving); else the first.
@@ -189,7 +194,7 @@
                             @if ($key === 'business')
                                 <p class="flex items-start gap-3 rounded-xl bg-brass-50 p-4 text-sm leading-relaxed text-navy-700 ring-1 ring-brass-200">
                                     <i data-lucide="info" class="mt-0.5 h-4 w-4 shrink-0 text-brass-600"></i>
-                                    <span><strong class="text-navy-950">Business email</strong> is used now: team alerts and contact form messages go there. The other details are kept here for the website's contact info, which moves to this page with the content editor (Phase 10.C).</span>
+                                    <span>These details are what guests see: the website's header, footer and Contact page, the emails we send, receipts and calendar files. A change shows on the website as soon as you save.</span>
                                 </p>
                                 @foreach ($businessRows as [$name, $fieldLabel, $value, $type, $maxLength, $required, $words])
                                     @php

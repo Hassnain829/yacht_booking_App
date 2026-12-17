@@ -1,7 +1,7 @@
 {{-- Brand mark + wordmark (mockup layout.js logo()). size: sm (wizard header) | md | lg --}}
 @props(['size' => 'md'])
 
-<a href="{{ route('home') }}" {{ $attributes->class('group flex shrink-0 items-center gap-3 whitespace-nowrap') }} aria-label="{{ config('site.business.name') }} home">
+<a href="{{ route('home') }}" {{ $attributes->class('group flex shrink-0 items-center gap-3 whitespace-nowrap') }} aria-label="{{ site('name') }} home">
     <span @class([
         'grid place-items-center rounded-full border border-brass-300/50 bg-white/5 text-brass-300 transition group-hover:bg-brass-400 group-hover:text-navy-950',
         'h-12 w-12' => $size === 'lg',

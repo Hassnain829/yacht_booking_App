@@ -24,7 +24,7 @@ class ContactAutoReply extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        $business = config('site.business');
+        $business = site();
         $first = strtok(trim($this->contact->name), ' ') ?: 'there';
 
         return (new MailMessage)

@@ -167,7 +167,7 @@ return [
         ['slug' => 'ice', 'name' => 'Cooler & ice package', 'description' => 'Two coolers stocked with ice & water', 'price_cents' => 4500, 'unit' => 'flat', 'icon' => 'snowflake'],
     ],
 
-    // Site content the admin will edit in Phase 10 (testimonials, faqs, … tables).
+    // Site content the admin will edit in Phase 10 (reviews and FAQs moved to their tables in 10.C.2).
     'content' => [
         'stats' => [
             ['value' => 25, 'suffix' => 'K+', 'label' => 'Guests hosted'],
@@ -175,16 +175,7 @@ return [
             ['value' => 20, 'suffix' => '+', 'label' => 'Licensed captains'],
             ['value' => 4, 'suffix' => '', 'label' => 'Chicago harbors'],
         ],
-        'rating' => ['value' => 4.9, 'count' => '1,200+'],
         'trusted_by' => ['Lakeview Partners', 'Northwind Group', 'Loop Capital Co.', 'Riverside Health', 'Union Station Labs', 'Wacker & Co.'],
-        'testimonials' => [
-            ['name' => 'Daniel R.', 'trip' => 'Birthday · Playpen Swim Party', 'rating' => 5, 'featured' => false, 'quote' => "Booked The Azure for my wife's 40th and it was flawless. Captain Mike knew exactly where to anchor at the Playpen and the décor was set up when we arrived."],
-            ['name' => 'Aisha P.', 'trip' => 'Corporate Outing', 'rating' => 5, 'featured' => true, 'quote' => 'We hosted 45 clients on Skyline Majesty. The booking was easy, the invoice was clean, and the crew made us look like rock stars. Already booked next summer.'],
-            ['name' => 'Jordan T.', 'trip' => 'Proposal · Sunset Sail', 'rating' => 5, 'featured' => false, 'quote' => 'I proposed on Windward at sunset. The team helped me plan everything — rose petals, champagne, even a hidden photographer. She said yes!'],
-            ['name' => 'Maria L.', 'trip' => 'Navy Pier Fireworks', 'rating' => 5, 'featured' => false, 'quote' => 'The fireworks cruise was the highlight of our Chicago trip. Front-row view, no crowds, and the skyline on the way back was unreal.'],
-            ['name' => 'Sophie K.', 'trip' => 'Bachelorette', 'rating' => 5, 'featured' => false, 'quote' => 'Bachelorette party for 12 on Golden Hour. Our captain was so fun and the whole thing felt VIP. Best decision of the weekend.'],
-            ['name' => 'Chris W.', 'trip' => 'River Architecture Cruise', 'rating' => 5, 'featured' => false, 'quote' => 'Transparent pricing was a breath of fresh air — what we saw at checkout is exactly what we paid. The river architecture tour was fascinating.'],
-        ],
         // Home "Moments from the water" (10.A, D33): free stock (Unsplash License), credits in PLAN §10.A.
         'gallery' => [
             ['image' => 'images/site/skyline-night.webp', 'alt' => 'The Chicago skyline at dusk from Lake Michigan', 'caption' => 'Skyline at dusk'],
@@ -195,19 +186,6 @@ return [
             ['image' => 'images/site/ferris-wheel.webp', 'alt' => 'The Navy Pier Ferris wheel against a blue sky', 'caption' => 'Navy Pier'],
             ['image' => 'images/site/river-boats.webp', 'alt' => 'Boats on the Chicago River between the bridges', 'caption' => 'River architecture'],
             ['image' => 'images/site/yacht-dock-sunset.webp', 'alt' => 'A yacht at the dock at sunset', 'caption' => 'Back at the harbor'],
-        ],
-        'quick_answers' => [
-            ['question' => 'Is the captain included?', 'answer' => 'Yes — every charter includes a licensed captain, shown as its own line in your quote.'],
-            ['question' => 'Can I change my date?', 'answer' => 'Date changes are free up to 14 days before your charter, subject to availability.'],
-            ['question' => 'Do you offer gift cards?', 'answer' => 'Gift cards are coming soon. Until then, call us and we will set up a custom gift package.'],
-        ],
-        'faqs' => [
-            ['question' => 'Is the captain included in the price?', 'answer' => "Yes. Every charter includes a licensed USCG captain (and crew on larger yachts). The captain fee is shown as its own line in your quote so you always know exactly what you're paying for."],
-            ['question' => 'Can we bring our own food and drinks?', 'answer' => "Absolutely — most charters are BYOB (21+) and you're welcome to bring food. No glass bottles please. You can also add chef-curated catering or a champagne toast during booking."],
-            ['question' => 'What happens if the weather is bad?', 'answer' => 'Safety comes first. If your captain cancels due to weather, you can reschedule for free or receive a full refund of everything you paid.'],
-            ['question' => 'How much do I pay upfront?', 'answer' => 'You pay the full price at checkout, and your yacht is booked right away. Every line is shown before you pay, and our cancellation policy tells you exactly what comes back if your plans change.'],
-            ['question' => 'Where do we board?', 'answer' => "Each yacht departs from one of four harbors: DuSable Harbor, Navy Pier, Belmont Harbor or Burnham Harbor. Your confirmation includes the exact dock, parking tips and your captain's phone number."],
-            ['question' => 'How far in advance should I book?', 'answer' => "Summer weekends and fireworks nights often sell out 4–6 weeks ahead. Weekdays are usually available with a few days' notice."],
         ],
     ],
 

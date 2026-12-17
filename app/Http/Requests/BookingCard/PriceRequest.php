@@ -7,7 +7,7 @@ use App\Support\StartTimes;
 use Illuminate\Validation\Rule;
 
 /**
- * GET /yachts/{slug}/quote — the live price on the booking card and the pricing page's estimator. Without a date
+ * GET /yachts/{slug}/quote — the live price on the booking card. Without a date
  * it prices a weekday (marked as an estimate); without a start time, that day. Add-ons are optional extras the
  * guest picks; the experience's own paid extras are added by QuoteService.
  */

@@ -108,7 +108,12 @@ class CatalogSeeder extends Seeder
                 'business_office' => $business['office'],
                 'business_hours' => $business['hours'],
                 'business_tagline' => $business['tagline'],
-                'social_links' => config('site.social'),
+                'business_opens' => $business['opens'],
+                'business_closes' => $business['closes'],
+                // 10.C.1: no social buttons until the real pages are pasted in Settings (the '#' placeholders are gone).
+                'social_instagram' => '',
+                'social_facebook' => '',
+                'social_youtube' => '',
             ],
             // Phase 8 rules (PLAN R12, R15): placeholders the admin can change in Settings.
             'captains' => SettingsService::DEFAULTS['captains'],

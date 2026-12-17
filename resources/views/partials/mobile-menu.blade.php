@@ -1,5 +1,5 @@
 {{-- Slide-in mobile navigation (below xl). Opened by #menu-open; behaviour in resources/js/ui/mobile-menu.js. --}}
-@php($business = config('site.business'))
+@php($business = site())
 
 <div id="mobile-menu" class="fixed inset-0 z-[60] xl:hidden" aria-hidden="true" inert>
     <div data-close class="absolute inset-0 bg-navy-950/60 backdrop-blur-xs"></div>

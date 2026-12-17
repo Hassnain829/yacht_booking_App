@@ -165,7 +165,7 @@
                                 <x-button type="submit" variant="dark" class="mt-5" icon="arrow-right">Continue to payment</x-button>
                             </form>
                         @else
-                            <p class="mt-3 flex items-start gap-2 text-sm leading-relaxed text-navy-600"><i data-lucide="info" class="h-5 w-5 shrink-0 text-brass-500"></i><span>{{ $extend['reason'] }} Questions? Call us at <a href="tel:{{ preg_replace('/[^0-9+]/', '', config('site.business.phone')) }}" class="font-bold text-navy-950 underline">{{ config('site.business.phone') }}</a>.</span></p>
+                            <p class="mt-3 flex items-start gap-2 text-sm leading-relaxed text-navy-600"><i data-lucide="info" class="h-5 w-5 shrink-0 text-brass-500"></i><span>{{ $extend['reason'] }} Questions? Call us at <a href="tel:{{ preg_replace('/[^0-9+]/', '', site('phone')) }}" class="font-bold text-navy-950 underline">{{ site('phone') }}</a>.</span></p>
                         @endif
                     </section>
                 @endif

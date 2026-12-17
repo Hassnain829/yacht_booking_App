@@ -21,9 +21,9 @@
 {{-- Footer --}}
 <x-slot:footer>
 <x-mail::footer>
-{{ config('site.business.name') }} · {{ config('site.business.office') }}<br>
-{{ config('site.business.phone') }} · {{ config('site.business.email') }} · {{ config('site.business.hours') }}<br>
-© {{ date('Y') }} {{ config('site.business.name') }}. All rights reserved.
+{{ site('name') }} · {{ site('office') }}<br>
+{{ site('phone') }} · {{ site('email') }} · {{ site('hours') }}<br>
+© {{ date('Y') }} {{ site('name') }}. All rights reserved.
 </x-mail::footer>
 </x-slot:footer>
 </x-mail::layout>

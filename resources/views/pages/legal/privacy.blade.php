@@ -1,7 +1,7 @@
 @extends('layouts.app', ['title' => 'Privacy Policy', 'description' => 'What personal information Chicago Yacht Booking collects, how we use it and the choices you have.', 'page' => 'legal'])
 
 @php
-    $b = config('site.business');
+    $b = site();
     $toc = ['collect' => 'What we collect', 'use' => 'How we use it', 'share' => 'Who we share it with', 'cookies' => 'Cookies', 'keep' => 'How long we keep it', 'security' => 'Security', 'choices' => 'Your choices', 'children' => 'Children', 'contact' => 'Contact'];
 @endphp
 

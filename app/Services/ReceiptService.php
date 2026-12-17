@@ -34,7 +34,7 @@ class ReceiptService
             'refunds' => $refunds,
             'paid' => (int) $payments->sum('amount_cents'),
             'refunded' => (int) $refunds->sum('amount_cents'),
-            'business' => config('site.business'),
+            'business' => site(),
             'tz' => config('app.display_timezone'),
         ])->render();
     }

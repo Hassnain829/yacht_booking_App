@@ -10,7 +10,7 @@
  * becoming a scroll box. Styles are set through CSSOM, which the CSP allows (inline style attributes it blocks).
  *
  * Used by the boat page's booking card, the checkout summary, a trip's side column, the owner calendar's day
- * panel, the legal pages' contents, the pricing estimator, the home page's occasions block and the admin record
+ * panel, the legal pages' contents, the home page's occasions block and the admin record
  * forms' right-hand column (x-admin.form-aside).
  */
 const WIDE = '(min-width: 64rem)';

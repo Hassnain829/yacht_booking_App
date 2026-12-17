@@ -1,6 +1,6 @@
 {{-- Shared <head> for every layout. Expects $title?, $description?, $ogImage?, $robots? --}}
 @php
-    $siteName = config('site.business.name');
+    $siteName = site('name');
     $fullTitle = isset($title) ? $title.' — '.$siteName : $siteName.' — Private Yacht Charters on Lake Michigan';
     $metaDescription = $description ?? 'Book private yacht charters in Chicago. Sunset skyline cruises, Playpen swim parties, Navy Pier fireworks and river architecture tours — licensed captain included.';
 @endphp

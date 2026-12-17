@@ -26,7 +26,7 @@
                     <x-button :href="route('contact')" variant="light" size="xl">Contact us</x-button>
                 @show
             </div>
-            <p class="mt-10 text-xs text-white/40">{{ config('site.business.phone') }} · {{ config('site.business.email') }}</p>
+            <p class="mt-10 text-xs text-white/40">{{ site('phone') }} · {{ site('email') }}</p>
         </div>
     </main>
 </body>

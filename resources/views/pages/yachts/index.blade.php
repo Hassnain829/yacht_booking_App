@@ -5,7 +5,7 @@
 ])
 
 @php
-    $business = config('site.business');
+    $business = site();
     $chipOn = 'shrink-0 rounded-full px-4 py-2.5 text-sm font-bold transition bg-navy-950 text-white';
     $chipOff = 'shrink-0 rounded-full px-4 py-2.5 text-sm font-bold transition border border-navy-200 text-navy-700 hover:border-navy-950';
     // Filter fields (10.A): each is a pill card (data-field) holding an icon and a control that ui/select-menu.js /
@@ -189,7 +189,7 @@
                         <h2 class="font-display text-3xl text-navy-950">Compare at a glance</h2>
                         <p class="mt-1 text-sm text-navy-500">Weekday hourly rates. Fri–Sun +{{ App\Support\Money::percent(app(App\Services\PublicCatalog::class)->pricing()['weekend_multiplier_bp'] - 10000) }}. Captain &amp; crew fee shown separately.</p>
                     </div>
-                    <a href="{{ route('pricing') }}" class="inline-flex items-center gap-2 text-sm font-bold text-brass-600 hover:text-brass-700">Full pricing details <i data-lucide="arrow-right" class="h-4 w-4"></i></a>
+                    <a href="{{ route('legal.cancellation') }}" class="inline-flex items-center gap-2 text-sm font-bold text-brass-600 hover:text-brass-700">Cancellation &amp; weather policy <i data-lucide="arrow-right" class="h-4 w-4"></i></a>
                 </div>
                 <div class="no-scrollbar relative overflow-x-auto">
                     <table class="w-full min-w-[720px] text-left text-sm">

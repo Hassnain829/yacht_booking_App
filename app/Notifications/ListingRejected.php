@@ -24,7 +24,7 @@ class ListingRejected extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        $business = config('site.business');
+        $business = site();
 
         return (new MailMessage)
             ->subject("About your listing: {$this->boat->title}")

@@ -21,6 +21,7 @@ use App\Http\Controllers\Admin\ComplaintController as AdminComplaintController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\ExperienceController as AdminExperienceController;
 use App\Http\Controllers\Admin\FailedJobController as AdminFailedJobController;
+use App\Http\Controllers\Admin\FaqController as AdminFaqController;
 use App\Http\Controllers\Admin\FinanceController as AdminFinanceController;
 use App\Http\Controllers\Admin\HarborController as AdminHarborController;
 use App\Http\Controllers\Admin\InboxController as AdminInboxController;
@@ -29,6 +30,7 @@ use App\Http\Controllers\Admin\NotificationController as AdminNotificationContro
 use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Admin\PayoutController as AdminPayoutController;
 use App\Http\Controllers\Admin\PromoCodeController as AdminPromoCodeController;
+use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\BookingCardController;
@@ -65,6 +67,7 @@ use App\Http\Controllers\StripeConnectWebhookController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\YachtController;
 use App\Support\Demo\DemoCatalog;
+use Illuminate\Routing\RedirectController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -86,7 +89,8 @@ Route::get('/yachts/{slug}/availability', [BookingCardController::class, 'availa
 Route::get('/yachts/{slug}/quote', [BookingCardController::class, 'quote'])->where('slug', '[a-z0-9-]+')
     ->middleware('throttle:quote')->name('yachts.quote');
 Route::get('/experiences', [ExperienceController::class, 'index'])->name('experiences.index');
-Route::get('/pricing', [PageController::class, 'pricing'])->name('pricing');
+// The Pricing page was removed (10.C.1, the user's decision): every yacht shows its own price; old links go to the fleet.
+Route::get('/pricing', RedirectController::class)->defaults('destination', '/yachts')->defaults('status', 301); // GET only (no form posts here)
 Route::get('/about', [PageController::class, 'about'])->name('about');
 Route::get('/contact', [PageController::class, 'contact'])->name('contact');
 // Phase 9.1–9.2: the contact form and the newsletter (rate-limited, honeypot, Turnstile when on). The newsletter's
@@ -372,6 +376,20 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
         Route::get('/{policy}/edit', 'edit')->name('edit');
         Route::put('/{policy}', 'update')->middleware('throttle:admin-sensitive')->name('update');
     });
+
+    // The website's own content (10.C.2): guest reviews (+ the overall rating) and questions. No Trash: deleting
+    // one is final and needs a reason and the password (like amenities).
+    Route::put('reviews/rating', [AdminReviewController::class, 'rating'])->middleware('throttle:admin')->name('reviews.rating');
+    foreach (['reviews' => ['review', AdminReviewController::class], 'faqs' => ['faq', AdminFaqController::class]] as $prefix => [$param, $controller]) {
+        Route::controller($controller)->prefix($prefix)->name($prefix.'.')->where([$param => $ulid])->group(function () use ($param) {
+            Route::get('/', 'index')->name('index');
+            Route::get('/create', 'create')->name('create');
+            Route::post('/', 'store')->middleware('throttle:admin')->name('store');
+            Route::get("/{{$param}}/edit", 'edit')->name('edit');
+            Route::put("/{{$param}}", 'update')->middleware('throttle:admin')->name('update');
+            Route::delete("/{{$param}}", 'destroy')->middleware('throttle:admin-sensitive')->name('destroy');
+        });
+    }
 
     // Captains (3.4.6): profiles. 8.1: invites, applications (approve / reject), license changes (sensitive), days off.
     $records('captains', 'captain', AdminCaptainController::class, $ulid);

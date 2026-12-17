@@ -30,6 +30,11 @@
             ['policies', 'shield-check', 'Cancellation policies', route('admin.policies.index'), null],
             ['promos', 'tag', 'Promo codes', route('admin.promo-codes.index'), null],
         ],
+        // The website's own content (10.C).
+        'Website' => [
+            ['reviews', 'star', 'Reviews', route('admin.reviews.index'), null],
+            ['faqs', 'message-circle-question-mark', 'FAQs', route('admin.faqs.index'), null],
+        ],
         'Finance' => [
             ['finance', 'wallet', 'Overview', route('admin.finance.index'), null],
             ['payouts', 'landmark', 'Payouts', route('admin.payouts.index'), $counts['Withdrawals to approve'] ?: null],

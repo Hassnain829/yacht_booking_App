@@ -3,8 +3,8 @@
     App\View\Composers\FooterComposer. $mobileBar adds room for fixed mobile bottom bars.
 --}}
 @php
-    $business = config('site.business');
-    $social = config('site.social');
+    $business = site();
+    $social = array_filter(site('social')); // only the networks with a link in Settings
 @endphp
 
 <footer id="site-footer" @class(['relative overflow-hidden bg-navy-950 text-white', 'pb-24 lg:pb-0' => $mobileBar])>
@@ -68,17 +68,23 @@
                         <li><a href="tel:{{ $business['phone_href'] }}" class="flex items-center gap-3 hover:text-white"><i data-lucide="phone" class="h-4 w-4 text-brass-300"></i>{{ $business['phone'] }}</a></li>
                         {{-- In narrow columns the address wraps after the "@" instead of mid-word (escaped first, then <wbr> added). --}}
                         <li><a href="mailto:{{ $business['email'] }}" class="flex items-center gap-3 hover:text-white"><i data-lucide="mail" class="h-4 w-4 shrink-0 text-brass-300"></i><span class="min-w-0">{!! str_replace('@', '@<wbr>', e($business['email'])) !!}</span></a></li>
-                        <li class="flex items-center gap-3"><i data-lucide="clock" class="h-4 w-4 shrink-0 text-brass-300"></i>{{ $business['hours'] }}</li>
-                        <li class="flex items-center gap-3"><i data-lucide="map-pin" class="h-4 w-4 shrink-0 text-brass-300"></i>{{ $business['office'] }}</li>
+                        @if ($business['hours'] !== '')
+                            <li class="flex items-center gap-3"><i data-lucide="clock" class="h-4 w-4 shrink-0 text-brass-300"></i>{{ $business['hours'] }}</li>
+                        @endif
+                        @if ($business['office'] !== '')
+                            <li class="flex items-center gap-3"><i data-lucide="map-pin" class="h-4 w-4 shrink-0 text-brass-300"></i>{{ $business['office'] }}</li>
+                        @endif
                     </ul>
-                    <div class="mt-6 flex gap-2">
-                        @foreach (['instagram' => 'Instagram', 'facebook' => 'Facebook', 'youtube' => 'YouTube'] as $network => $networkLabel)
-                            <a href="{{ $social[$network] }}" @if ($social[$network] !== '#') target="_blank" rel="noopener noreferrer" @endif
+                    @if ($social !== [])
+                        <div class="mt-6 flex gap-2">
+                        @foreach (array_intersect_key(App\Support\SiteInfo::SOCIAL, $social) as $network => $networkLabel)
+                            <a href="{{ $social[$network] }}" target="_blank" rel="noopener noreferrer"
                                class="grid h-10 w-10 place-items-center rounded-full bg-white/10 transition hover:bg-brass-400 hover:text-navy-950" aria-label="{{ $networkLabel }}">
                                 <i data-lucide="{{ $network }}" class="h-4 w-4"></i>
                             </a>
                         @endforeach
-                    </div>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -87,7 +93,7 @@
             <p>© {{ now(config('app.display_timezone'))->year }} {{ $business['name'] }}. All rights reserved.</p>
             <div class="flex flex-wrap gap-x-6 gap-y-2">
                 <a href="{{ route('legal.cancellation') }}" class="hover:text-white">Cancellation Policy</a>
-                <a href="{{ route('pricing') }}#policies" class="hover:text-white">Weather Policy</a>
+                <a href="{{ route('legal.cancellation') }}#weather" class="hover:text-white">Weather Policy</a>
                 <a href="{{ route('legal.privacy') }}" class="hover:text-white">Privacy</a>
                 <a href="{{ route('legal.terms') }}" class="hover:text-white">Terms</a>
             </div>

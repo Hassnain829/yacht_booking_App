@@ -1,7 +1,7 @@
 @extends('layouts.app', ['page' => 'home'])
 
 @php
-    $business = config('site.business');
+    $business = site();
 
     // Curated home-page copy (Phase 10.C: editable "home sections"). Photos since 10.A: free stock (Unsplash License).
     $destinations = [
@@ -122,7 +122,14 @@
                 <div class="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-navy-950 font-display text-2xl text-brass-300 shadow-card">{{ number_format($rating->value, 1) }}</div>
                 <div>
                     <x-stars :rating="$rating->value" size="h-5 w-5" />
-                    <p class="mt-1 text-sm font-semibold text-navy-700">Rated {{ number_format($rating->value, 1) }} from <span class="text-navy-950">{{ $rating->count }}</span> guest reviews</p>
+                    <p class="mt-1 text-sm font-semibold text-navy-700">
+                        Rated {{ number_format($rating->value, 1) }}
+                        @if ($rating->count !== '')
+                            from <span class="text-navy-950">{{ $rating->count }}</span> guest reviews
+                        @else
+                            by our guests
+                        @endif
+                    </p>
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-6 sm:grid-cols-4">
@@ -333,12 +340,17 @@
         </div>
     </section>
 
-    {{-- ============================== TESTIMONIALS (auto-playing carousel) ============================== --}}
+    {{-- ============================== TESTIMONIALS (auto-playing carousel; Admin → Website → Reviews, 10.C.2) ============================== --}}
+    @if ($testimonials->isNotEmpty())
     <section class="py-12 md:py-14" data-carousel data-autoplay="2000" aria-roledescription="carousel" aria-label="Guest reviews">
         <div class="container">
             <div class="flex flex-col justify-between gap-6 md:flex-row md:items-end">
                 <x-section-heading eyebrow="Guest Reviews" class="reveal max-w-2xl">
-                    Loved by <em>{{ $rating->count }}</em> happy crews
+                    @if ($rating->count !== '')
+                        Loved by <em>{{ $rating->count }}</em> happy crews
+                    @else
+                        Loved by <em>happy crews</em>
+                    @endif
                 </x-section-heading>
                 <div class="reveal flex items-center gap-4">
                     <span data-counter class="font-display text-lg text-navy-400" aria-hidden="true">01 / {{ sprintf('%02d', $testimonials->count()) }}</span>
@@ -372,13 +384,16 @@
             <div class="mt-6 h-1 w-full overflow-hidden rounded-full bg-navy-100" aria-hidden="true"><div data-progress class="h-full w-[12%] rounded-full bg-brass-400 transition-all duration-500"></div></div>
         </div>
     </section>
+    @endif
 
     {{-- ============================== GALLERY ============================== --}}
     <section class="bg-white py-12 md:py-14">
         <div class="container">
             <div class="reveal flex flex-col justify-between gap-6 md:flex-row md:items-end">
                 <x-section-heading eyebrow="Life on the lake" subtitle="Golden hours, skyline nights and good company — a few moments from Chicago's waterfront.">Moments from the water</x-section-heading>
-                <a href="{{ config('site.social.instagram') }}" class="inline-flex items-center gap-2 text-sm font-bold text-navy-900 hover:text-brass-600"><i data-lucide="instagram" class="h-5 w-5"></i>@chicagoyachtbooking</a>
+                @if ($instagram = site('social')['instagram'])
+                    <a href="{{ $instagram }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 text-sm font-bold text-navy-900 hover:text-brass-600"><i data-lucide="instagram" class="h-5 w-5"></i>{{ '@'.App\Support\SiteInfo::handle($instagram) }}</a>
+                @endif
             </div>
             <div class="mt-8 grid auto-rows-[150px] grid-cols-2 gap-3 md:auto-rows-[190px] md:grid-cols-4 md:gap-4" data-lightbox-gallery>
                 @foreach ($gallery as $photo)
@@ -401,7 +416,8 @@
         </div>
     </section>
 
-    {{-- ============================== FAQ ============================== --}}
+    {{-- ============================== FAQ (Admin → Website → FAQs, "home page", 10.C.2) ============================== --}}
+    @if ($faqs->isNotEmpty())
     <section class="py-12 md:py-14">
         <div class="container grid gap-10 lg:grid-cols-[1fr_1.5fr]">
             <div class="reveal lg:sticky lg:top-28 lg:self-start">
@@ -425,6 +441,7 @@
             </x-accordion>
         </div>
     </section>
+    @endif
 
     {{-- ============================== CTA (full-width parallax, ui/motion.js) ============================== --}}
     <section class="relative isolate overflow-hidden bg-navy-950 py-20 text-center text-white md:py-24">

@@ -21,11 +21,11 @@ class HomeController extends Controller
             ],
             'experiences' => $catalog->experiences(),
             'stats' => $catalog->content('stats'),
-            'rating' => $catalog->content('rating'),
+            'rating' => $catalog->rating(),
             'trustedBy' => $catalog->content('trusted_by'),
-            'testimonials' => $catalog->content('testimonials'),
+            'testimonials' => $catalog->reviews(),
             'gallery' => $catalog->content('gallery'),
-            'faqs' => $catalog->content('faqs'),
+            'faqs' => $catalog->faqs('home'),
             'today' => now(config('app.display_timezone'))->toDateString(),
         ]);
     }

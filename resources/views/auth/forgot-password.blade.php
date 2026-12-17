@@ -3,7 +3,7 @@
 @section('form')
     <span class="grid h-14 w-14 place-items-center rounded-2xl bg-brass-100 text-brass-700"><i data-lucide="key-round" class="h-6 w-6"></i></span>
     <h1 class="mt-6 font-display text-4xl text-navy-950">Forgot your password?</h1>
-    <p class="mt-2 text-sm leading-relaxed text-navy-500">Enter the email you use for {{ config('site.business.name') }}. If it has an account, we'll send a link to choose a new password. The link works for 60 minutes.</p>
+    <p class="mt-2 text-sm leading-relaxed text-navy-500">Enter the email you use for {{ site('name') }}. If it has an account, we'll send a link to choose a new password. The link works for 60 minutes.</p>
 
     <form method="POST" action="{{ url('/forgot-password') }}" class="mt-8 space-y-5">
         @csrf

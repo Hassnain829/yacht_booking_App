@@ -30,7 +30,7 @@ class BookingConfirmationController extends Controller
             'booking' => $booking,
             'yacht' => $catalog->yacht($booking->boat->slug),
             'payment' => $booking->payments->last(),
-            'business' => config('site.business'),
+            'business' => site(),
         ]);
     }
 
