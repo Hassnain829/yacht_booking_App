@@ -1,6 +1,5 @@
 @extends('layouts.app', [
-    'title' => 'Experiences & Events',
-    'description' => 'Sunset skyline cruises, Playpen swim parties, Navy Pier fireworks, river architecture tours, proposals and corporate charters — ready-made yacht experiences in Chicago.',
+    'seo' => 'experiences', // title + description: Admin → Website → Search & sharing (10.D)
     'page' => 'experiences',
 ])
 

@@ -97,6 +97,26 @@ class SiteContentService
             'hero_title' => "Let's plan your *day on the water*",
             'hero_text' => 'Questions, custom events or group quotes — our crew replies within the hour.',
         ],
+        // Search & sharing (10.D, App\Support\Seo): each page's title in search results (the business name is added)
+        // and its description; the share photo apps show with a link; the Google Search Console code.
+        'seo' => [
+            'home_title' => 'Private Yacht Charters on Lake Michigan',
+            'home_description' => 'Book a private yacht in Chicago: sunset skyline cruises, Playpen swim parties, Navy Pier fireworks and river architecture tours. Licensed captain included.',
+            'yachts_title' => 'Chicago Yacht Charters & Boat Rentals',
+            'yachts_description' => 'Browse our Chicago charter fleet — motor yachts, sailboats and more. Search by date, group size and experience; a licensed captain comes with every boat.',
+            'experiences_title' => 'Boat Tours, Parties & Events in Chicago',
+            'experiences_description' => 'Sunset skyline cruises, Playpen swim parties, Navy Pier fireworks, river architecture tours, proposals and corporate charters on Lake Michigan.',
+            'about_title' => 'About Us',
+            'about_description' => '{business} began with one sailboat at Belmont Harbor. Meet our USCG-licensed captains and the Chicago harbors we sail from.',
+            'contact_title' => 'Contact Us',
+            'contact_description' => 'Questions, custom events or group quotes? Call, email or message the {business} crew — we reply within the hour.',
+            'list_boat_title' => 'List Your Boat',
+            'list_boat_description' => 'List your boat or yacht on {business} and earn from captained charters, with secure payouts and full control of your calendar.',
+            'captains_title' => 'Captain With Us',
+            'captains_description' => 'Licensed USCG captains: apply to take private yacht charters on Lake Michigan and the Chicago River with {business}.',
+            'share_image' => 'images/site/share-default.jpg',
+            'google_verification' => '',
+        ],
     ];
 
     /** @return array<string, mixed> the page's copy: the admin's changes over the defaults */
@@ -180,7 +200,7 @@ class SiteContentService
     }
 
     /**
-     * Every photo path in a page's copy (tiles, occasions).
+     * Every photo path in a page's copy (tiles, occasions, the share photo).
      *
      * @param  array<string, mixed>  $content
      * @return list<string>
@@ -188,7 +208,10 @@ class SiteContentService
     private static function imagePaths(array $content): array
     {
         $paths = [];
-        foreach ($content as $value) {
+        foreach ($content as $key => $value) {
+            if (is_string($value) && str_ends_with((string) $key, '_image') && $value !== '') {
+                $paths[] = $value;
+            }
             if (is_array($value)) {
                 foreach ($value as $item) {
                     if (is_array($item) && is_string($item['image'] ?? null)) {

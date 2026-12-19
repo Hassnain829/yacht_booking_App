@@ -153,7 +153,10 @@
                         <h2 class="text-base font-extrabold text-navy-950">Last 30 days</h2>
                         <p class="text-xs text-navy-500">Each bar is one day's card payments (Chicago time). Point at a bar to see the day.</p>
                     </div>
-                    <a href="{{ route('admin.finance.index') }}" class="text-sm font-bold text-brass-600 hover:text-brass-700">Finance</a>
+                    <div class="flex items-center gap-4">
+                        <a href="{{ route('admin.reports.index', ['period' => 'last-30']) }}" class="text-sm font-bold text-brass-600 hover:text-brass-700">Reports</a>
+                        <a href="{{ route('admin.finance.index') }}" class="text-sm font-bold text-brass-600 hover:text-brass-700">Finance</a>
+                    </div>
                 </div>
                 <div class="p-5">
                     <dl class="grid grid-cols-2 gap-4">

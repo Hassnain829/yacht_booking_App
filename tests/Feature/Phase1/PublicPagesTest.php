@@ -46,7 +46,8 @@ class PublicPagesTest extends TestCase
         }
 
         $html = $response->getContent();
-        $this->assertDoesNotMatchRegularExpression('/<script(?![^>]*\ssrc=)[^>]*>/i', $html, 'No inline <script> (CSP)');
+        // schema.org data (10.D) is a data block, never run, and carries the nonce anyway.
+        $this->assertDoesNotMatchRegularExpression('/<script(?![^>]*\ssrc=)(?![^>]*type="application\/ld\+json" nonce=")[^>]*>/i', $html, 'No inline <script> (CSP)');
         $this->assertDoesNotMatchRegularExpression('/\sstyle="/i', $html, 'No inline style attributes (CSP)');
     }
 

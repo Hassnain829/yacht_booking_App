@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\LegalPageService;
 use App\Services\PublicCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Response;
@@ -14,20 +15,29 @@ use Illuminate\Support\Fluent;
  */
 class SeoController extends Controller
 {
-    /** Private areas: never useful in search results (they are also `noindex` or behind a login). */
-    public const PRIVATE_PATHS = ['/admin', '/owner', '/account', '/checkout', '/booking/', '/files/', '/list-your-boat', '/user/', '/two-factor-challenge', '/email/', '/reset-password', '/dev/'];
+    /**
+     * Private areas: never useful in search results (they are also `noindex` or behind a login). "/list-your-boat/"
+     * keeps the trailing slash: the owners' start page /list-your-boat is public and listed (10.D), its wizard isn't.
+     * "/captain/" likewise leaves the public /captains/apply alone.
+     */
+    public const PRIVATE_PATHS = ['/admin', '/owner', '/account', '/checkout', '/booking/', '/files/', '/list-your-boat/', '/captain/', '/user/', '/two-factor-challenge', '/email/', '/reset-password', '/dev/'];
 
-    public function sitemap(PublicCatalog $catalog): Response
+    public function sitemap(PublicCatalog $catalog, LegalPageService $legal): Response
     {
+        // A legal page's "Last updated" date (10.C.5) is its lastmod.
+        $updated = fn (string $page) => CarbonImmutable::parse($legal->current($page)['updated_on'])->toDateString();
+
         $pages = collect([
             ['url' => route('home'), 'priority' => '1.0', 'changefreq' => 'weekly'],
             ['url' => route('yachts.index'), 'priority' => '0.9', 'changefreq' => 'weekly'],
             ['url' => route('experiences.index'), 'priority' => '0.9', 'changefreq' => 'weekly'],
             ['url' => route('about'), 'priority' => '0.6', 'changefreq' => 'monthly'],
             ['url' => route('contact'), 'priority' => '0.6', 'changefreq' => 'monthly'],
-            ['url' => route('legal.cancellation'), 'priority' => '0.3', 'changefreq' => 'yearly'],
-            ['url' => route('legal.terms'), 'priority' => '0.2', 'changefreq' => 'yearly'],
-            ['url' => route('legal.privacy'), 'priority' => '0.2', 'changefreq' => 'yearly'],
+            ['url' => route('list-your-boat'), 'priority' => '0.5', 'changefreq' => 'monthly'],
+            ['url' => route('captains.apply'), 'priority' => '0.4', 'changefreq' => 'monthly'],
+            ['url' => route('legal.cancellation'), 'priority' => '0.3', 'changefreq' => 'yearly', 'lastmod' => $updated('cancellation')],
+            ['url' => route('legal.terms'), 'priority' => '0.2', 'changefreq' => 'yearly', 'lastmod' => $updated('terms')],
+            ['url' => route('legal.privacy'), 'priority' => '0.2', 'changefreq' => 'yearly', 'lastmod' => $updated('privacy')],
         ])->merge($catalog->yachts()->map(fn (Fluent $yacht) => [
             'url' => route('yachts.show', $yacht->slug),
             'priority' => '0.8',

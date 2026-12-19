@@ -5,19 +5,21 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\HomePageRequest;
 use App\Http\Requests\Admin\PageCopyRequest;
+use App\Http\Requests\Admin\SeoRequest;
 use App\Models\Experience;
 use App\Services\MediaService;
 use App\Services\SiteContentService;
 use App\Support\IconNames;
+use App\Support\Seo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Throwable;
 
 /**
- * Admin → Website → Home page (10.C.3) and → Pages (10.C.4): the page copy, one form per screen, saved through
- * SiteContentService (only the changed fields, audit-logged, the cache cleared). New tile / occasion photos are
- * stored first (MediaService: WebP, random names) and deleted again if the save fails.
+ * Admin → Website → Home page (10.C.3), → Pages (10.C.4) and → Search & sharing (10.D): the page copy, one form per
+ * screen, saved through SiteContentService (only the changed fields, audit-logged, the cache cleared). New photos are
+ * stored first (MediaService: random names; WebP, the share photo a JPEG) and deleted again if the save fails.
  */
 class WebsiteContentController extends Controller
 {
@@ -69,5 +71,40 @@ class WebsiteContentController extends Controller
         }
 
         return redirect()->route('admin.website.pages')->with('status', $changed === [] ? 'Nothing changed.' : 'Pages saved — they show on the website now.');
+    }
+
+    public function seo(SiteContentService $content, Seo $seo): View
+    {
+        Gate::authorize('manage-content');
+
+        return view('admin.website.seo', [
+            'saved' => $content->get('seo'),
+            'pages' => collect(Seo::PAGES)->map(fn (array $page) => [
+                'label' => $page[0],
+                'url' => route($page[1]),
+                'path' => trim((string) parse_url(route($page[1]), PHP_URL_PATH), '/'), // the preview's "domain › path"
+            ])->all(),
+            'share' => $seo->shareImage(),
+            'business' => (string) site('name'),
+        ]);
+    }
+
+    public function updateSeo(SeoRequest $request, SiteContentService $content, MediaService $media): RedirectResponse
+    {
+        $values = $request->values();
+        $stored = null;
+        try {
+            if ($request->file('share_photo') !== null) {
+                $values['share_image'] = $stored = $media->storeShareImage($request->file('share_photo'), 'content')->path;
+            }
+            $changed = $content->update('seo', $values, $request->user());
+        } catch (Throwable $e) {
+            if ($stored !== null) {
+                $media->deleteFiles('public', [$stored]);
+            }
+            throw $e;
+        }
+
+        return redirect()->route('admin.website.seo')->with('status', $changed === [] ? 'Nothing changed.' : 'Saved — search engines see it the next time they visit; link previews may take a few days to refresh.');
     }
 }

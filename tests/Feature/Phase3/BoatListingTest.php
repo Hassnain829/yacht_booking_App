@@ -248,8 +248,9 @@ class BoatListingTest extends TestCase
         ])->save();
         $this->actingAs($this->admin)->post("/admin/boats/{$boat->ulid}/status", ['action' => 'publish'])->assertRedirect();
 
-        $this->get('/yachts/'.ClientBoatSeeder::SLUG)->assertOk()->assertSee('Cruisers 280 CXi')->assertSee('Private head with separate shower')
-            ->assertSee('New on Chicago Yacht Booking')->assertDontSee('0.0'); // no reviews yet: never "0.0"
+        $page = $this->get('/yachts/'.ClientBoatSeeder::SLUG)->assertOk()->assertSee('Cruisers 280 CXi')->assertSee('Private head with separate shower')
+            ->assertSee('New on Chicago Yacht Booking')->getContent();
+        $this->assertDoesNotMatchRegularExpression('/(?<![\d.])0\.0(?!\d)/', $page, 'no reviews yet: never "0.0" (a price such as 300.00 is fine)');
         $home = $this->get('/')->assertOk()->getContent();
         $this->assertLessThan(strpos($home, 'The Azure'), strpos($home, 'Cruisers 280 CXi'), 'featured and first on the home page');
         $this->assertSame(ClientBoatSeeder::SLUG, app(PublicCatalog::class)->yachts()->first()->slug);

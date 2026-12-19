@@ -38,6 +38,7 @@ class AuthServiceProvider extends ServiceProvider
         'manage-users' => ['admin'],
         'manage-settings' => ['admin'],
         'view-audit-log' => ['admin'],
+        'view-reports' => ['admin'],     // Admin → Reports: money and trips per period, CSV downloads (10.E)
         'manage-inbox' => ['admin'],     // contact messages and newsletter subscribers (9.1–9.2)
         'manage-content' => ['admin'],   // the website's own content: reviews, FAQs (10.C)
     ];

@@ -1,6 +1,5 @@
 @extends('layouts.app', [
-    'title' => 'Contact Us',
-    'description' => 'Questions, custom events or group quotes — call, email or message the '.site('name').' crew. We reply within the hour'.(site('hours') !== '' ? ', '.site('hours') : '').'.',
+    'seo' => 'contact', // title + description: Admin → Website → Search & sharing (10.D)
     'page' => 'contact',
 ])
 
@@ -22,6 +21,11 @@
     $pill = 'cursor-pointer rounded-full border border-navy-200 bg-white px-4 py-2 text-sm font-semibold text-navy-700 transition hover:border-navy-950 has-[:checked]:border-navy-950 has-[:checked]:bg-navy-950 has-[:checked]:text-white has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brass-200';
     $legend = 'text-sm font-bold text-navy-800';
 @endphp
+
+{{-- For search engines (10.D): the business (how to reach us) and the quick answers. --}}
+@push('head')
+    <x-json-ld :data="app(App\Support\StructuredData::class)->contact($quickAnswers)" />
+@endpush
 
 @section('content')
     <x-page-hero image="images/site/contact-hero.webp" crumb="Contact Us" image-class="opacity-50" overlay-class="from-navy-950/85 via-navy-950/40 to-navy-950"

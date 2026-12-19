@@ -55,6 +55,11 @@
     $rowLabel = 'block text-[10px] font-bold uppercase tracking-[0.18em] text-navy-400';
 @endphp
 
+{{-- For search engines (10.D): the boat with its hourly rate, and the breadcrumb. --}}
+@push('head')
+    <x-json-ld :data="app(App\Support\StructuredData::class)->boat($yacht)" />
+@endpush
+
 @section('content')
     {{-- ============================== HEAD + GALLERY ============================== --}}
     <section class="bg-navy-950 pb-10 pt-36 text-white md:pt-40">

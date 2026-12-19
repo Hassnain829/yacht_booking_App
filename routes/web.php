@@ -32,6 +32,7 @@ use App\Http\Controllers\Admin\NotificationController as AdminNotificationContro
 use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Admin\PayoutController as AdminPayoutController;
 use App\Http\Controllers\Admin\PromoCodeController as AdminPromoCodeController;
+use App\Http\Controllers\Admin\ReportController as AdminReportController;
 use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
@@ -381,12 +382,15 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
         Route::put('/{policy}', 'update')->middleware('throttle:admin-sensitive')->name('update');
     });
 
-    // The website's page copy (10.C.3 home page, 10.C.4 About / Experiences / Contact), saved per page.
+    // The website's page copy (10.C.3 home page, 10.C.4 About / Experiences / Contact, 10.D search & sharing), saved per page.
     Route::controller(AdminWebsiteContentController::class)->prefix('website')->name('website.')->group(function () {
         Route::get('/home', 'home')->name('home');
         Route::put('/home', 'updateHome')->middleware('throttle:uploads')->name('home.update');
         Route::get('/pages', 'pages')->name('pages');
         Route::put('/pages', 'updatePages')->middleware('throttle:admin')->name('pages.update');
+        // 10.D: each page's title and description in search results, the share photo, the Search Console code.
+        Route::get('/search', 'seo')->name('seo');
+        Route::put('/search', 'updateSeo')->middleware('throttle:uploads')->name('seo.update');
     });
     // 10.C.5: Terms / Privacy / Cancellation policy — each save is a new version; Preview opens the page unsaved.
     Route::controller(AdminLegalPageController::class)->prefix('website/legal')->name('website.legal')->where(['page' => 'terms|privacy|cancellation', 'version' => $ulid])->group(function () {
@@ -464,6 +468,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
     // Finance (7.6, D27): the platform's share vs what is owed to owners; "Pay out my share" needs two-factor login.
     Route::get('/finance', [AdminFinanceController::class, 'index'])->name('finance.index');
     Route::post('/finance/payout', [AdminFinanceController::class, 'payout'])->middleware(['2fa', 'throttle:admin-sensitive', 'idempotent'])->name('finance.payout');
+    // Reports (10.E): money and trips for a period (read only), CSV downloads of the same period.
+    Route::get('/reports', [AdminReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/export', [AdminReportController::class, 'export'])->middleware('throttle:files')->name('reports.export');
     // Payments, refunds and disputes (5.5): real data, read only; the CSV export is the filtered list.
     Route::get('/payments', [AdminPaymentController::class, 'index'])->name('payments.index');
     Route::get('/payments/export', [AdminPaymentController::class, 'export'])->middleware('throttle:files')->name('payments.export');
@@ -474,6 +481,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
     Route::get('/settings', [AdminSettingsController::class, 'show'])->name('settings');
     Route::put('/settings', [AdminSettingsController::class, 'update'])->middleware('throttle:admin-sensitive')->name('settings.update');
     Route::get('/audit-log', [AdminAuditLogController::class, 'index'])->name('audit.index');
+    Route::get('/audit-log/export', [AdminAuditLogController::class, 'export'])->middleware('throttle:files')->name('audit.export');
     // Failed jobs (9.3): retry / delete queued work that failed after its tries.
     Route::controller(AdminFailedJobController::class)->prefix('failed-jobs')->name('failed-jobs.')->whereUuid('uuid')->middleware('throttle:admin')->group(function () {
         Route::get('/', 'index')->withoutMiddleware('throttle:admin')->name('index');

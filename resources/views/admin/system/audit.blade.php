@@ -7,7 +7,11 @@
 @endphp
 
 @section('content')
-    <x-admin.page-header title="Audit log" description="Every admin action, status change and money action — who did it, when, what changed and why. Entries can't be edited or deleted." />
+    <x-admin.page-header title="Audit log" description="Every admin action, status change and money action — who did it, when, what changed and why. Entries can't be edited or deleted.">
+        <x-slot:actions>
+            <x-button :href="route('admin.audit.export', array_filter($filters))" variant="outline" size="sm"><i data-lucide="download" class="h-4 w-4"></i>Download CSV</x-button>
+        </x-slot:actions>
+    </x-admin.page-header>
 
     <form method="GET" action="{{ route('admin.audit.index') }}" class="mt-6 flex flex-wrap gap-2" role="search">
         <label for="filter-area" class="sr-only">Area</label>
@@ -23,6 +27,10 @@
             <option value="admin" @selected($filters['who'] === 'admin')>A person</option>
             <option value="system" @selected($filters['who'] === 'system')>The system</option>
         </select>
+        <label for="filter-from" class="sr-only">From</label>
+        <input id="filter-from" name="from" type="date" value="{{ $filters['from'] }}" class="{{ $field }}" title="From">
+        <label for="filter-to" class="sr-only">To</label>
+        <input id="filter-to" name="to" type="date" value="{{ $filters['to'] }}" class="{{ $field }}" title="To">
         <div class="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
             <label for="filter-q" class="sr-only">Search actions and reasons</label>
             <i data-lucide="search" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-400"></i>
@@ -45,7 +53,8 @@
                 <tr>
                     <td class="whitespace-nowrap align-top">{{ $entry->created_at->timezone($tz)->format('M j, Y') }}<span class="block text-xs text-navy-400">{{ $entry->created_at->timezone($tz)->format('g:i A') }}</span></td>
                     <td class="align-top">@if ($entry->actor){{ $entry->actor->name }}@else<x-admin.pill tone="muted">System</x-admin.pill>@endif<span class="block font-mono text-[11px] text-navy-400">{{ $entry->ip_address }}</span></td>
-                    <td class="align-top font-semibold text-navy-950">{{ $entry->action }}</td>
+                    {{-- The code ("booking.status_changed") in words, the code itself under it for searching. --}}
+                    <td class="align-top"><span class="font-semibold text-navy-950">{{ Str::ucfirst(str_replace(['.', '_', '-'], ' ', $entry->action)) }}</span><span class="block font-mono text-[11px] text-navy-400">{{ $entry->action }}</span></td>
                     <td class="align-top">{{ $record ? ($areas[$entry->subject_type] ?? $entry->subject_type).': '.$record : '—' }}</td>
                     <td class="max-w-md align-top text-navy-600">
                         @if ($entry->reason)<p class="text-sm"><span class="font-semibold text-navy-800">Why:</span> {{ $entry->reason }}</p>@endif
@@ -64,7 +73,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="5" class="py-12 text-center text-sm text-navy-500">Nothing recorded{{ array_filter($filters) ? ' for these filters' : ' yet' }}.</td></tr>
+                <x-admin.empty-row :colspan="5" icon="scroll-text" :title="array_filter($filters) ? 'Nothing recorded for these filters' : 'Nothing recorded yet'" :text="array_filter($filters) ? 'Try other dates or another area.' : 'Every change made in the admin is listed here.'" :clear="array_filter($filters) ? route('admin.audit.index') : null" />
             @endforelse
         </x-admin.table>
         <x-admin.pagination :paginator="$entries" />

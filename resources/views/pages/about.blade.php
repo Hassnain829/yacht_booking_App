@@ -1,6 +1,5 @@
 @extends('layouts.app', [
-    'title' => 'About Us',
-    'description' => 'Chicago Yacht Booking began with one sailboat at Belmont Harbor. Meet our USCG-licensed captains and the Chicago harbors we sail from.',
+    'seo' => 'about', // title + description: Admin → Website → Search & sharing (10.D)
     'page' => 'about',
 ])
 

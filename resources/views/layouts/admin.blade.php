@@ -29,6 +29,7 @@
             ['finance', 'wallet', 'Overview', route('admin.finance.index'), null],
             ['payments', 'credit-card', 'Payments', route('admin.payments.index'), $openDisputes ?: null],
             ['payouts', 'landmark', 'Payouts', route('admin.payouts.index'), $counts['Withdrawals to approve'] ?: null],
+            ['reports', 'chart-no-axes-column', 'Reports', route('admin.reports.index'), null],
         ]],
         'catalog' => ['Trips & offers', [
             ['experiences', 'sparkles', 'Experiences', route('admin.experiences.index'), null],
@@ -44,6 +45,7 @@
             ['faqs', 'message-circle-question-mark', 'FAQs', route('admin.faqs.index'), null],
             ['website-pages', 'file-text', 'Pages', route('admin.website.pages'), null],
             ['website-legal', 'scale', 'Legal pages', route('admin.website.legal.edit', 'terms'), null],
+            ['website-seo', 'search', 'Search & sharing', route('admin.website.seo'), null],
         ]],
         'system' => ['Users & settings', [
             ['users', 'users', 'Users', route('admin.users.index'), null],

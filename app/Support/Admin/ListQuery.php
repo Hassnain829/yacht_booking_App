@@ -2,6 +2,7 @@
 
 namespace App\Support\Admin;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
 /**
@@ -51,5 +52,13 @@ final readonly class ListQuery
     public function inTrash(): bool
     {
         return $this->pick('view', ['trash']) === 'trash';
+    }
+
+    /** A "YYYY-MM-DD" filter as that Chicago day (start of day), or null when missing or not a real date (10.E). */
+    public function day(string $key): ?CarbonImmutable
+    {
+        $value = $this->request->query($key);
+
+        return is_string($value) ? ReportPeriod::day(trim($value)) : null;
     }
 }

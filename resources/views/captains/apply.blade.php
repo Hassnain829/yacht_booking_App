@@ -1,6 +1,5 @@
 @extends('layouts.app', [
-    'title' => 'Captain with us',
-    'description' => 'Licensed USCG captains: apply to take private yacht charters on Lake Michigan and the Chicago River with Chicago Yacht Booking.',
+    'seo' => 'captains', // title + description: Admin → Website → Search & sharing (10.D)
     'page' => 'captain-apply',
 ])
 

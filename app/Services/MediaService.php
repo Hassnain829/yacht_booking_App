@@ -13,6 +13,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Intervention\Image\Encoders\JpegEncoder;
 use Intervention\Image\Encoders\WebpEncoder;
 use Intervention\Image\Exceptions\ImageException;
 use Intervention\Image\Exceptions\MissingDependencyException;
@@ -31,7 +32,8 @@ use Throwable;
  *  2. images are re-encoded to WebP, which drops EXIF / GPS and anything hidden after the image data;
  *  3. sizes: the main file (≤ 1600 px wide) plus "card" (800) and "thumb" (400) copies;
  *  4. saved under a random UUID name — the visitor's file name is only kept as a label in the database;
- *  5. only .webp / .pdf files are ever written, so nothing stored here can run as a script.
+ *  5. only .webp / .pdf files are ever written (and the website's .jpg share photo), so nothing stored here can run
+ *     as a script.
  * PDFs are accepted only as documents, which always go to the private "local" disk.
  */
 class MediaService
@@ -41,6 +43,9 @@ class MediaService
     public const DOCUMENT = 'document';
 
     private const PRIVATE_DISK = 'local';
+
+    /** The share photo's size (Open Graph's recommended 1.91 : 1), see storeShareImage(). */
+    public const SHARE_SIZE = [1200, 630];
 
     /**
      * Checks a file before anything is saved. Throws InvalidUploadException with a message for the visitor.
@@ -131,6 +136,25 @@ class MediaService
         $this->put($disk, $files);
 
         return new StoredFile($disk, $base.'.webp', $paths, 'image/webp', strlen($main), $mainWidth, $mainHeight);
+    }
+
+    /**
+     * The website's share photo (10.D, the picture apps show with a link): cropped to exactly SHARE_SIZE from the
+     * middle and saved as a JPEG — the one format every app's link preview reads (some can't show WebP). Re-encoding
+     * drops EXIF / GPS as WebP does; the name is random. Only images pass inspect(), so the file can't be a script.
+     *
+     * @param  string  $directory  on the public disk, e.g. "content"
+     */
+    public function storeShareImage(File $file, string $directory): StoredFile
+    {
+        [$width, $height] = self::SHARE_SIZE;
+        $this->inspect($file, self::IMAGE, $width, $height);
+        $image = $this->decode($file)->cover($width, $height);
+        $path = trim($directory, '/').'/'.Str::uuid().'.jpg';
+        $jpeg = $image->encode(new JpegEncoder(quality: 84, progressive: true, strip: true))->toString();
+        $this->put('public', [$path => $jpeg]);
+
+        return new StoredFile('public', $path, [], 'image/jpeg', strlen($jpeg), $width, $height);
     }
 
     /** A photo of a record (e.g. a boat's gallery): stored with its sizes, as a `media` row (last in order). */

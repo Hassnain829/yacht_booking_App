@@ -9,8 +9,7 @@
     wizard); an unconfirmed email is asked to confirm first and comes back here from the link.
 --}}
 @extends('layouts.focus', [
-    'title' => 'List Your Boat',
-    'description' => 'List your boat or yacht on Chicago Yacht Booking and earn from captained charters, with secure payouts and full control of your calendar.',
+    'seo' => 'list_boat', // title + description: Admin → Website → Search & sharing (10.D)
     'page' => 'list-start',
     'mainClass' => 'pt-16',
 ])

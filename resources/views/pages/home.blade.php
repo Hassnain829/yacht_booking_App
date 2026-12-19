@@ -1,4 +1,4 @@
-@extends('layouts.app', ['page' => 'home'])
+@extends('layouts.app', ['seo' => 'home', 'page' => 'home'])
 
 @php
     $business = site();
@@ -15,6 +15,11 @@
     $tabOn = 'rounded-full bg-navy-950 px-5 py-2.5 text-sm font-bold text-white';
     $tabOff = 'rounded-full border border-navy-200 px-5 py-2.5 text-sm font-bold text-navy-700 hover:border-navy-950';
 @endphp
+
+{{-- For search engines (10.D): the website, the business and the questions shown below. --}}
+@push('head')
+    <x-json-ld :data="app(App\Support\StructuredData::class)->home($faqs)" />
+@endpush
 
 @section('content')
     {{-- ============================== HERO (background video, 10.A) ============================== --}}

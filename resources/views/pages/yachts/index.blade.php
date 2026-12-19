@@ -1,6 +1,5 @@
 @extends('layouts.app', [
-    'title' => 'Yachts',
-    'description' => 'Browse our Chicago charter fleet — motor yachts, sailboats, a party catamaran and a superyacht. Search by date, group size and experience; captain included on every boat.',
+    'seo' => 'yachts', // title + description: Admin → Website → Search & sharing (10.D)
     'page' => 'yachts',
 ])
 
