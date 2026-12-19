@@ -155,6 +155,7 @@ import {
     UserCheck,
     UserX,
     Expand,
+    Scale,
 } from 'lucide';
 
 /*
@@ -178,6 +179,7 @@ const Youtube = [
 ];
 
 export const icons = {
+    Scale,
     Expand,
     MailOpen,
     Ban,

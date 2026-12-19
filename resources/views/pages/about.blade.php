@@ -6,24 +6,25 @@
 
 @php
     $business = site();
-    // Copy is fixed here until the CMS (10.C); the captains and the harbors come from the admin.
-    $promises = [
-        ['shield-check', 'Safety first, always', 'USCG-licensed captains, fully insured yachts, inspected safety gear and conservative weather calls. No exceptions.'],
-        ['compass', 'Local expertise', 'Our captains know every corner of the lakefront — where to anchor, when the light is perfect and how to skip the crowds.'],
-        ['heart-handshake', 'Real hospitality', 'From the first call to the last line tied, we treat every booking like a celebration — because it usually is.'],
-    ];
+    // The copy comes from Admin → Website → Pages (10.C.4); the captains and the harbors from their own screens.
+    $copy = app(App\Services\SiteContentService::class)->get('about');
+    $accent = fn (string $text) => App\Services\SiteContentService::accent($text);
+    $promiseIcons = ['shield-check', 'compass', 'heart-handshake'];
     $harborCount = $harbors->count();
     $harborWord = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'][$harborCount - 1] ?? (string) $harborCount;
     $harborHeading = $harborCount === 1 ? 'Our Chicago harbor' : $harborWord.' Chicago harbors';
     // A harbor without its own photo shows a Chicago lakefront photo, never the placeholder boat drawing.
     $harborImage = fn ($harbor) => $harbor->image === App\Services\PublicCatalog::PLACEHOLDER ? 'images/site/harbor-skyline.webp' : $harbor->image;
     $firstHarbor = $harbors->first();
+    // "{harbors}" in the story is the live count: "four Chicago harbors" (or "our Chicago harbor").
+    $harborPhrase = $harborCount === 1 ? 'our Chicago harbor' : ($harborCount === 0 ? 'Chicago' : Str::lower($harborWord).' Chicago harbors');
+    $story = fn (string $text) => str_replace('{harbors}', $harborPhrase, $text);
 @endphp
 
 @section('content')
     <x-page-hero image="images/site/skyline-dylan.webp" crumb="About Us" image-class="opacity-50" overlay-class="from-navy-950/85 via-navy-950/35 to-navy-950"
-                 intro="We started with one boat and a simple idea: booking a yacht in Chicago should be as easy and honest as booking a table.">
-        Chicago boaters, <em>at your service</em>
+                 :intro="$copy['hero_text']">
+        {{ $accent($copy['hero_title']) }}
     </x-page-hero>
 
     {{-- Story --}}
@@ -36,17 +37,19 @@
                     <img src="{{ asset('images/site/yacht-golden.webp') }}" alt="A sailboat on calm water at sunset" loading="lazy" class="aspect-square w-full object-cover">
                 </div>
                 <div class="absolute -left-3 top-8 rounded-2xl bg-brass-400 px-5 py-4 text-navy-950 shadow-glow sm:-left-6">
-                    <p xasplay text-4xl leading-none">2016</p>
+                    <p class="font-display text-4xl leading-none">{{ $copy['since_year'] }}</p>
                     <p class="mt-1 text-[10px] font-bold uppercase tracking-[0.2em]">On the water since</p>
                 </div>
             </div>
             <div>
                 <x-section-heading eyebrow="Our story" class="reveal">
-                    From one sailboat to <em>Chicago's favorite</em> charter fleet
+                    {{ $accent($copy['story_title']) }}
                 </x-section-heading>
                 <div class="reveal mt-6 space-y-4 text-base leading-relaxed text-navy-600 sm:text-lg sm:leading-8" data-delay="1">
-                    <p>Chicago Yacht Booking began with a single sailboat at Belmont Harbor and a captain who loved showing friends the skyline from the lake. Word spread, the calendar filled, and we realized something: people wanted the experience, but hated the hassle.</p>
-                    <p>So we built the company we'd want to book with. Live availability. Clear, all-in pricing with the captain already included. A team that picks up the phone. Today we run a hand-picked fleet from {{ $harborCount === 1 ? 'our Chicago harbor' : Str::lower($harborWord).' Chicago harbors' }} — and every charter still gets the same care as that very first sail.</p>
+                    <p>{{ $story($copy['story_1']) }}</p>
+                    @if (trim($copy['story_2']) !== '')
+                        <p>{{ $story($copy['story_2']) }}</p>
+                    @endif
                 </div>
                 <dl class="reveal mt-10 grid grid-cols-2 gap-x-6 gap-y-6 border-t border-navy-100 pt-8 sm:grid-cols-4" data-delay="2">
                     <div><dt class="text-[10px] font-bold uppercase tracking-[0.2em] text-navy-400">Guests</dt><dd class="mt-1 font-display text-4xl text-navy-950"><span data-count="25" data-suffix="K+">25K+</span></dd></div>
@@ -67,16 +70,16 @@
             <div class="reveal flex flex-col justify-between gap-4 md:flex-row md:items-end">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[0.3em] text-brass-300">What we stand for</p>
-                    <h2 class="mt-4 font-display text-4xl leading-tight md:text-5xl md:leading-none">Three promises on <em class="text-brass-300">every charter</em></h2>
+                    <h2 class="mt-4 font-display text-4xl leading-tight md:text-5xl md:leading-none [&_em]:text-brass-300">{{ $accent($copy['promises_title']) }}</h2>
                 </div>
-                <p class="max-w-sm text-sm leading-relaxed text-white/60">The same standard on every boat we list — whether it is a six-guest sailboat or the superyacht.</p>
+                <p class="max-w-sm text-sm leading-relaxed text-white/60">{{ $copy['promises_text'] }}</p>
             </div>
             <ol class="mt-12 grid gap-10 md:-mx-8 md:grid-cols-3 md:gap-0 md:divide-x md:divide-white/10">
-                @foreach ($promises as [$icon, $title, $text])
+                @foreach ($copy['promises'] as ['title' => $title, 'text' => $text])
                     <li class="reveal md:px-8" @if ($loop->index) data-delay="{{ $loop->index }}" @endif>
                         <div class="flex items-center gap-4">
                             <span class="promise-num font-display text-5xl leading-none">{{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
-                            <span class="grid h-11 w-11 place-items-center rounded-full bg-brass-400/15 text-brass-300 ring-1 ring-brass-300/30"><i data-lucide="{{ $icon }}" class="h-5 w-5"></i></span>
+                            <span class="grid h-11 w-11 place-items-center rounded-full bg-brass-400/15 text-brass-300 ring-1 ring-brass-300/30"><i data-lucide="{{ $promiseIcons[$loop->index] ?? 'check' }}" class="h-5 w-5"></i></span>
                         </div>
                         <h3 class="mt-6 font-display text-2xl">{{ $title }}</h3>
                         <p class="mt-3 text-sm leading-relaxed text-white/60">{{ $text }}</p>
@@ -179,9 +182,9 @@
         <div class="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_center,rgb(7_17_30/0.55)_0%,rgb(7_17_30/0.15)_70%)]"></div>
         <div class="absolute inset-0 -z-10 bg-gradient-to-t from-navy-950 from-5% via-navy-950/10 via-45% to-navy-950/45"></div>
         <div class="container reveal">
-            <p class="inline-flex items-center gap-2 rounded-full border border-brass-300/40 bg-navy-950/50 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.3em] text-brass-300 backdrop-blur">Your captain is ready</p>
-            <h2 class="mx-auto mt-5 max-w-3xl font-display text-4xl leading-tight [text-shadow:0_2px_24px_rgb(7_17_30/0.6)] md:text-6xl md:leading-none">Come sail <em class="text-brass-300">with us</em></h2>
-            <p class="mx-auto mt-5 max-w-xl text-white/85 [text-shadow:0_1px_12px_rgb(7_17_30/0.7)]">Choose your yacht and experience in minutes — or tell us what you have in mind and we'll plan it with you.</p>
+            <p class="inline-flex items-center gap-2 rounded-full border border-brass-300/40 bg-navy-950/50 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.3em] text-brass-300 backdrop-blur">{{ $copy['cta_badge'] }}</p>
+            <h2 class="mx-auto mt-5 max-w-3xl font-display text-4xl leading-tight [text-shadow:0_2px_24px_rgb(7_17_30/0.6)] md:text-6xl md:leading-none [&_em]:text-brass-300">{{ $accent($copy['cta_title']) }}</h2>
+            <p class="mx-auto mt-5 max-w-xl text-white/85 [text-shadow:0_1px_12px_rgb(7_17_30/0.7)]">{{ $copy['cta_text'] }}</p>
             <div class="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
                 <a href="{{ route('yachts.index') }}" class="group inline-flex items-center gap-2 rounded-full bg-brass-400 px-8 py-4 text-sm font-bold text-navy-950 shadow-glow transition hover:-translate-y-0.5 hover:bg-brass-300">Book Now <i data-lucide="arrow-right" class="h-4 w-4 transition group-hover:translate-x-1"></i></a>
                 <a href="{{ route('contact') }}" class="inline-flex items-center gap-2 rounded-full border border-white/30 bg-navy-950/40 px-8 py-4 text-sm font-bold text-white backdrop-blur transition hover:bg-white hover:text-navy-950"><i data-lucide="mail" class="h-4 w-4"></i>Contact Us</a>

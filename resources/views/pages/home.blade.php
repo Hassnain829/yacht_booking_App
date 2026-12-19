@@ -3,34 +3,15 @@
 @php
     $business = site();
 
-    // Curated home-page copy (Phase 10.C: editable "home sections"). Photos since 10.A: free stock (Unsplash License).
-    $destinations = [
-        ['slug' => 'playpen', 'label' => 'Swim & Party', 'title' => 'The Playpen', 'text' => "Anchor, float and swim at Chicago's favorite on-the-water hangout.", 'image' => 'images/site/group-boat.webp', 'alt' => 'A yacht anchored among boats in the Chicago Playpen'],
-        ['slug' => 'river', 'label' => 'Sightseeing', 'title' => 'Chicago River', 'text' => 'Cruise the canyon of skyscrapers on a private architecture tour.', 'image' => 'images/site/river-tour.webp', 'alt' => 'A tour boat on the Chicago River between skyscrapers'],
-        ['slug' => 'fireworks', 'label' => 'Wed & Sat nights', 'title' => 'Navy Pier Fireworks', 'text' => 'Front-row, private seats to the summer fireworks show.', 'image' => 'images/exp-fireworks.jpg', 'alt' => 'Couple watching fireworks over the water'],
-    ];
-    $occasions = [
-        ['slug' => 'celebration', 'text' => 'Décor, champagne flutes and a celebration playlist, ready when you board.', 'image' => 'images/site/yacht-party.webp'],
-        ['slug' => 'corporate', 'text' => 'Client entertaining and team events with catering coordination and invoicing.', 'image' => 'images/site/wine-boat.webp'],
-        ['slug' => 'proposal', 'text' => 'Roses, champagne and a private sunset route planned down to the minute.', 'image' => 'images/site/couple-boat.webp'],
-        ['slug' => 'sunset', 'text' => 'Golden hour on the lake as the city lights flicker on.', 'image' => 'images/site/skyline-dusk.webp'],
-        ['slug' => 'private', 'text' => 'Your yacht, your route — skyline, beaches or simply open water.', 'image' => 'images/site/sailboat-sunset.webp'],
-    ];
+    // The copy comes from Admin → Website → Home page (10.C.3, SiteContentService; headings mark their gold words with *stars*).
+    $accent = fn (string $text, bool $break = false) => App\Services\SiteContentService::accent($text, $break);
+    $imageUrl = fn (?string $path) => App\Services\SiteContentService::imageUrl($path);
     $experienceNames = $experiences->pluck('name', 'slug');
     // Only tiles whose experience is live: hiding or trashing one in the admin removes its tile (PLAN 3.5).
-    $destinations = array_values(array_filter($destinations, fn (array $tile) => $experienceNames->has($tile['slug'])));
-    $occasions = array_values(array_filter($occasions, fn (array $tile) => $experienceNames->has($tile['slug'])));
-    $whyUs = [
-        ['icon' => 'ship-wheel', 'title' => 'Captain included', 'text' => 'Every package comes with a licensed, background-checked captain. No extra hiring.'],
-        ['icon' => 'cloud-sun', 'title' => 'Weather guarantee', 'text' => 'If the captain calls it, you reschedule free or get a full refund.'],
-        ['icon' => 'badge-dollar-sign', 'title' => 'Transparent pricing', 'text' => 'See your full total before checkout — charter, captain, fees and tax.'],
-        ['icon' => 'zap', 'title' => 'Instant booking', 'text' => 'Live calendar, real time slots, and instant confirmation in under 3 minutes.'],
-    ];
-    $steps = [
-        ['icon' => 'search', 'title' => 'Find your yacht', 'text' => 'Search the fleet by date and group size. Add a Chicago experience like sunset, the Playpen or fireworks if you like.'],
-        ['icon' => 'calendar-check', 'title' => 'Pick date, time & duration', 'text' => 'Right on the yacht page: live availability on the calendar, then a departure time that works for you.'],
-        ['icon' => 'anchor', 'title' => 'Check out & set sail', 'text' => 'Pay securely at checkout and you are booked at once. Your captain meets you at the dock — just bring the crew.'],
-    ];
+    $destinations = array_values(array_filter($home['tiles'], fn (array $tile) => $experienceNames->has($tile['experience'])));
+    $occasions = array_values(array_filter($home['occasions'], fn (array $row) => $experienceNames->has($row['experience'])));
+    // How it works: the icons belong to the drawn glimpse of each step, so they stay with the step's place.
+    $stepIcons = ['search', 'calendar-check', 'anchor'];
     $tabOn = 'rounded-full bg-navy-950 px-5 py-2.5 text-sm font-bold text-white';
     $tabOff = 'rounded-full border border-navy-200 px-5 py-2.5 text-sm font-bold text-navy-700 hover:border-navy-950';
 @endphp
@@ -48,13 +29,13 @@
         <div class="container flex flex-1 flex-col items-center justify-center pb-8 pt-40 text-center md:pt-40">
             <p class="reveal inline-flex items-center gap-3 rounded-full border border-white/20 bg-white/5 px-4 py-2 text-[10px] font-bold uppercase tracking-[0.2em] text-brass-200 backdrop-blur sm:text-[11px] sm:tracking-[0.3em]">
                 <span class="relative flex h-2 w-2"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-brass-300 opacity-60"></span><span class="relative inline-flex h-2 w-2 rounded-full bg-brass-300"></span></span>
-                Chicago's Premier Yacht Charters
+                {{ $home['hero_badge'] }}
             </p>
-            <h1 class="reveal mt-6 max-w-5xl font-display text-[2.6rem] leading-[1.05] text-white sm:text-6xl sm:leading-none lg:text-[5.25rem]" data-delay="1">
-                Your Private Yacht <br class="hidden sm:block"><em class="font-medium text-brass-300">on Lake Michigan</em>
+            <h1 class="reveal mt-6 max-w-5xl font-display text-[2.6rem] leading-[1.05] text-white sm:text-6xl sm:leading-none lg:text-[5.25rem] [&_em]:font-medium [&_em]:text-brass-300" data-delay="1">
+                {{ $accent($home['hero_title'], true) }}
             </h1>
             <p class="reveal mx-auto mt-5 max-w-2xl text-base leading-relaxed text-white/80 sm:text-lg sm:leading-7" data-delay="2">
-                Skyline sunsets, Playpen swim parties, Navy Pier fireworks and river architecture cruises. Every package includes a licensed captain — for groups of 2 to 80, seven days a week.
+                {{ $home['hero_text'] }}
             </p>
             <div class="reveal mt-8 flex flex-col items-center gap-3 sm:flex-row" data-delay="3">
                 <a href="{{ route('yachts.index') }}" class="group inline-flex items-center gap-2 rounded-full bg-brass-400 px-8 py-4 text-sm font-bold text-navy-950 shadow-glow transition hover:-translate-y-0.5 hover:bg-brass-300">Book Your Yacht <i data-lucide="arrow-right" class="h-4 w-4 transition group-hover:translate-x-1"></i></a>
@@ -141,6 +122,7 @@
                 @endforeach
             </div>
         </div>
+        @if ($trustedBy !== [])
         <div class="group/marquee relative overflow-hidden border-t border-navy-100 bg-shell/60 py-5" aria-label="Trusted by Chicago teams">
             <div class="pointer-events-none absolute inset-y-0 left-0 z-10 w-28 bg-gradient-to-r from-white to-transparent"></div>
             <div class="pointer-events-none absolute inset-y-0 right-0 z-10 w-28 bg-gradient-to-l from-white to-transparent"></div>
@@ -153,6 +135,7 @@
                 @endforeach
             </div>
         </div>
+        @endif
     </section>
 
     {{-- ============================== FEATURED FLEET (tabs) ============================== --}}
@@ -189,14 +172,15 @@
         <div class="pointer-events-none absolute -left-40 top-10 h-[30rem] w-[30rem] rounded-full bg-brass-400/10 blur-3xl" aria-hidden="true"></div>
         <div class="pointer-events-none absolute -right-40 bottom-0 h-[26rem] w-[26rem] rounded-full bg-sky-400/5 blur-3xl" aria-hidden="true"></div>
         <div class="container relative">
-            <x-section-heading eyebrow="Experiences & Events" center dark class="reveal mx-auto max-w-3xl" subtitle="Pick a signature experience — we'll match you with the right yacht, the right route and the perfect departure time.">
-                Chicago's best moments are <em>on the water</em>
+            <x-section-heading eyebrow="Experiences & Events" center dark class="reveal mx-auto max-w-3xl" :subtitle="$home['experiences_text']">
+                {{ $accent($home['experiences_title']) }}
             </x-section-heading>
 
-            <div class="mt-10 grid gap-5 md:grid-cols-3 md:gap-6">
+            @if ($destinations !== [])
+            <div @class(['mt-10 grid gap-5 md:gap-6', 'md:grid-cols-3' => count($destinations) === 3, 'md:grid-cols-2' => count($destinations) === 2, 'mx-auto max-w-md' => count($destinations) === 1])>
                 @foreach ($destinations as $destination)
-                    <a href="{{ route('yachts.index', ['experience' => $destination['slug']]) }}" @class(['reveal group relative block aspect-[4/5] overflow-hidden rounded-3xl ring-1 ring-white/10 transition duration-500 hover:-translate-y-1.5 hover:ring-brass-400/60 md:aspect-[3/4]', 'md:mt-10' => $loop->index === 1]) @if ($loop->index) data-delay="{{ $loop->index }}" @endif>
-                        <img src="{{ asset($destination['image']) }}" alt="{{ $destination['alt'] }}" loading="lazy" class="absolute inset-0 h-full w-full object-cover transition duration-[1.4s] group-hover:scale-110">
+                    <a href="{{ route('yachts.index', ['experience' => $destination['experience']]) }}" @class(['reveal group relative block aspect-[4/5] overflow-hidden rounded-3xl ring-1 ring-white/10 transition duration-500 hover:-translate-y-1.5 hover:ring-brass-400/60 md:aspect-[3/4]', 'md:mt-10' => $loop->index === 1 && count($destinations) === 3]) @if ($loop->index) data-delay="{{ $loop->index }}" @endif>
+                        <img src="{{ $imageUrl($destination['image']) }}" alt="{{ $destination['alt'] }}" loading="lazy" class="absolute inset-0 h-full w-full object-cover transition duration-[1.4s] group-hover:scale-110">
                         <div class="absolute inset-0 bg-gradient-to-t from-navy-950 via-navy-950/25 to-transparent transition duration-500 group-hover:from-navy-950/95"></div>
                         <span class="absolute left-5 top-5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider backdrop-blur">{{ $destination['label'] }}</span>
                         <span class="absolute right-5 top-5 grid h-10 w-10 translate-y-2 place-items-center rounded-full bg-brass-400 text-navy-950 opacity-0 transition duration-500 group-hover:translate-y-0 group-hover:opacity-100" aria-hidden="true"><i data-lucide="arrow-up-right" class="h-5 w-5"></i></span>
@@ -208,27 +192,29 @@
                     </a>
                 @endforeach
             </div>
+            @endif
 
             {{-- Occasions: hovering a row shows its photo on the left (ui/motion.js, data-occasion-preview) --}}
+            @if ($occasions !== [])
             <div class="mt-12 grid gap-10 lg:grid-cols-[1fr_1.4fr] lg:gap-16" data-occasion-preview>
                 <div class="reveal lg:sticky lg:top-28 lg:self-start" data-sticky-panel="release">
                     <p class="text-xs font-bold uppercase tracking-[0.3em] text-brass-300">Your Chicago Moment</p>
-                    <h3 class="mt-4 font-display text-4xl leading-tight">Whatever you're celebrating, there's a yacht for it.</h3>
-                    <p class="mt-4 text-white/65">Tell us the occasion and we'll handle the details — décor, catering, playlists and the perfect route.</p>
+                    <h3 class="mt-4 font-display text-4xl leading-tight [&_em]:text-brass-300">{{ $accent($home['occasions_title']) }}</h3>
+                    <p class="mt-4 text-white/65">{{ $home['occasions_text'] }}</p>
                     <div class="relative mt-8 aspect-[4/3] overflow-hidden rounded-3xl ring-1 ring-white/10">
-                        <img data-preview-img src="{{ asset($occasions[0]['image'] ?? 'images/site/yacht-party.webp') }}" alt="" loading="lazy" class="absolute inset-0 h-full w-full object-cover transition-opacity duration-500">
+                        <img data-preview-img src="{{ $imageUrl($occasions[0]['image']) }}" alt="" loading="lazy" class="absolute inset-0 h-full w-full object-cover transition-opacity duration-500">
                         <img data-preview-img alt="" class="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500">
                         <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-navy-950/80 to-transparent p-5">
-                            <p data-preview-caption class="font-display text-xl">{{ isset($occasions[0]) ? $experienceNames[$occasions[0]['slug']] : '' }}</p>
+                            <p data-preview-caption class="font-display text-xl">{{ $experienceNames[$occasions[0]['experience']] }}</p>
                         </div>
                     </div>
                 </div>
                 <div class="divide-y divide-white/10 border-y border-white/10">
                     @foreach ($occasions as $occasion)
-                        <a href="{{ route('yachts.index', ['experience' => $occasion['slug']]) }}" data-preview-src="{{ asset($occasion['image']) }}" data-preview-caption="{{ $experienceNames[$occasion['slug']] }}" class="reveal group -mx-4 flex items-center gap-4 rounded-2xl px-4 py-6 transition hover:bg-white/5 md:gap-5">
+                        <a href="{{ route('yachts.index', ['experience' => $occasion['experience']]) }}" data-preview-src="{{ $imageUrl($occasion['image']) }}" data-preview-caption="{{ $experienceNames[$occasion['experience']] }}" class="reveal group -mx-4 flex items-center gap-4 rounded-2xl px-4 py-6 transition hover:bg-white/5 md:gap-5">
                             <span class="w-12 shrink-0 font-display text-3xl text-white/25 transition group-hover:text-brass-300 md:w-16 md:text-4xl" aria-hidden="true">{{ sprintf('%02d', $loop->iteration) }}</span>
                             <div class="flex-1">
-                                <h4 class="font-display text-2xl transition group-hover:text-brass-300">{{ $experienceNames[$occasion['slug']] }}</h4>
+                                <h4 class="font-display text-2xl transition group-hover:text-brass-300">{{ $experienceNames[$occasion['experience']] }}</h4>
                                 <p class="mt-1 text-sm text-white/60">{{ $occasion['text'] }}</p>
                             </div>
                             <span class="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-white/20 transition group-hover:rotate-45 group-hover:border-brass-400 group-hover:bg-brass-400 group-hover:text-navy-950"><i data-lucide="arrow-up-right" class="h-5 w-5"></i></span>
@@ -236,6 +222,7 @@
                     @endforeach
                 </div>
             </div>
+            @endif
         </div>
     </section>
 
@@ -255,13 +242,13 @@
             </div>
             <div>
                 <div class="reveal">
-                    <x-section-heading eyebrow="Why Chicago Yacht Booking">
-                        Local captains. <em>Honest pricing.</em> Zero hassle.
+                    <x-section-heading :eyebrow="'Why '.$business['name']">
+                        {{ $accent($home['why_title']) }}
                     </x-section-heading>
-                    <p class="mt-5 leading-relaxed text-navy-500">We're Chicago boaters who got tired of hidden fees and confusing booking. So we built a better way: real-time availability, all-in packages with your captain already included, and a team that answers the phone.</p>
+                    <p class="mt-5 leading-relaxed text-navy-500">{{ $home['why_text'] }}</p>
                 </div>
                 <div class="mt-8 grid gap-4 sm:grid-cols-2">
-                    @foreach ($whyUs as $item)
+                    @foreach ($home['why'] as $item)
                         <div class="reveal group rounded-3xl border border-navy-100 bg-white p-6 transition duration-300 hover:-translate-y-1 hover:border-brass-300 hover:shadow-card" data-delay="{{ $loop->iteration }}">
                             <span class="grid h-12 w-12 place-items-center rounded-2xl bg-brass-50 text-brass-600 transition duration-300 group-hover:bg-navy-950 group-hover:text-brass-300"><i data-lucide="{{ $item['icon'] }}" class="h-6 w-6"></i></span>
                             <h3 class="mt-4 text-lg font-bold text-navy-950">{{ $item['title'] }}</h3>
@@ -278,8 +265,8 @@
         <div class="pointer-events-none absolute -right-32 top-10 h-80 w-80 rounded-full bg-brass-100/60 blur-3xl" aria-hidden="true"></div>
         <div class="container relative">
             <div class="flex flex-col justify-between gap-6 md:flex-row md:items-end">
-                <x-section-heading eyebrow="How it works" class="reveal max-w-2xl" subtitle="From the first click to the dock — most guests are booked in under three minutes.">
-                    Book your Chicago yacht in <em class="whitespace-nowrap">3 easy steps</em>
+                <x-section-heading eyebrow="How it works" class="reveal max-w-2xl [&_em]:whitespace-nowrap" :subtitle="$home['steps_text']">
+                    {{ $accent($home['steps_title']) }}
                 </x-section-heading>
                 <div class="reveal">
                     <x-button :href="route('yachts.index')" variant="dark" size="lg" icon="arrow-right">Start Booking</x-button>
@@ -290,10 +277,10 @@
             <div class="mt-8 h-1 w-full overflow-hidden rounded-full bg-navy-100" aria-hidden="true"><span class="steps-fill block h-full w-full rounded-full bg-gradient-to-r from-brass-300 to-brass-500"></span></div>
 
             <ol class="mt-6 grid gap-5 md:grid-cols-3 md:gap-6">
-                @foreach ($steps as $step)
+                @foreach ($home['steps'] as $step)
                     <li class="relative flex flex-col rounded-3xl bg-white p-6 shadow-xs ring-1 ring-navy-100 md:p-7" data-step>
                         <div class="flex items-center justify-between">
-                            <span class="step-dot grid h-12 w-12 place-items-center rounded-2xl bg-navy-950 text-brass-300"><i data-lucide="{{ $step['icon'] }}" class="h-6 w-6"></i></span>
+                            <span class="step-dot grid h-12 w-12 place-items-center rounded-2xl bg-navy-950 text-brass-300"><i data-lucide="{{ $stepIcons[$loop->index] }}" class="h-6 w-6"></i></span>
                             <span class="step-num font-display text-6xl leading-none" aria-hidden="true">{{ sprintf('%02d', $loop->iteration) }}</span>
                         </div>
                         <p class="mt-5 text-[11px] font-bold uppercase tracking-[0.25em] text-brass-600">Step {{ $loop->iteration }}</p>
@@ -386,7 +373,8 @@
     </section>
     @endif
 
-    {{-- ============================== GALLERY ============================== --}}
+    {{-- ============================== GALLERY (Admin → Website → Gallery, 10.C.4) ============================== --}}
+    @if ($gallery->isNotEmpty())
     <section class="bg-white py-12 md:py-14">
         <div class="container">
             <div class="reveal flex flex-col justify-between gap-6 md:flex-row md:items-end">
@@ -397,14 +385,14 @@
             </div>
             <div class="mt-8 grid auto-rows-[150px] grid-cols-2 gap-3 md:auto-rows-[190px] md:grid-cols-4 md:gap-4" data-lightbox-gallery>
                 @foreach ($gallery as $photo)
-                    <button type="button" data-lightbox="{{ asset($photo->image) }}" aria-label="Open photo: {{ $photo->alt }}"
+                    <button type="button" data-lightbox="{{ $photo->image }}" aria-label="Open photo: {{ $photo->alt }}"
                             @class([
                                 'reveal group relative overflow-hidden rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-400',
                                 'col-span-2 row-span-2' => $loop->index === 0,
                                 'row-span-2' => $loop->index === 2,
                             ])
                             @if ($loop->index % 4) data-delay="{{ $loop->index % 4 }}" @endif>
-                        <img src="{{ asset($photo->image) }}" alt="{{ $photo->alt }}" loading="lazy" class="h-full w-full object-cover transition duration-700 group-hover:scale-110">
+                        <img src="{{ $photo->image }}" alt="{{ $photo->alt }}" loading="lazy" class="h-full w-full object-cover transition duration-700 group-hover:scale-110">
                         <span class="absolute inset-0 bg-gradient-to-t from-navy-950/70 via-transparent to-transparent opacity-0 transition duration-500 group-hover:opacity-100"></span>
                         @if ($photo->caption)
                             <span class="absolute bottom-4 left-4 translate-y-2 text-left font-display text-lg text-white opacity-0 transition duration-500 group-hover:translate-y-0 group-hover:opacity-100">{{ $photo->caption }}</span>
@@ -415,6 +403,7 @@
             </div>
         </div>
     </section>
+    @endif
 
     {{-- ============================== FAQ (Admin → Website → FAQs, "home page", 10.C.2) ============================== --}}
     @if ($faqs->isNotEmpty())
@@ -450,9 +439,9 @@
         <div class="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_center,rgb(7_17_30/0.55)_0%,rgb(7_17_30/0.15)_70%)]"></div>
         <div class="absolute inset-0 -z-10 bg-gradient-to-t from-navy-950 from-5% via-navy-950/10 via-45% to-navy-950/45"></div>
         <div class="container reveal">
-            <p class="inline-flex items-center gap-2 rounded-full border border-brass-300/40 bg-navy-950/50 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.3em] text-brass-300 backdrop-blur">Summer dates are filling fast</p>
-            <h2 class="mx-auto mt-5 max-w-3xl font-display text-4xl leading-tight [text-shadow:0_2px_24px_rgb(7_17_30/0.6)] md:text-6xl md:leading-none">Ready to see Chicago <em class="text-brass-300">from the water?</em></h2>
-            <p class="mx-auto mt-5 max-w-xl text-white/85 [text-shadow:0_1px_12px_rgb(7_17_30/0.7)]">Pick your yacht, choose your experience and lock in your date in under three minutes.</p>
+            <p class="inline-flex items-center gap-2 rounded-full border border-brass-300/40 bg-navy-950/50 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.3em] text-brass-300 backdrop-blur">{{ $home['cta_badge'] }}</p>
+            <h2 class="mx-auto mt-5 max-w-3xl font-display text-4xl leading-tight [text-shadow:0_2px_24px_rgb(7_17_30/0.6)] md:text-6xl md:leading-none [&_em]:text-brass-300">{{ $accent($home['cta_title']) }}</h2>
+            <p class="mx-auto mt-5 max-w-xl text-white/85 [text-shadow:0_1px_12px_rgb(7_17_30/0.7)]">{{ $home['cta_text'] }}</p>
             <div class="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
                 <a href="{{ route('yachts.index') }}" class="group inline-flex items-center gap-2 rounded-full bg-brass-400 px-8 py-4 text-sm font-bold text-navy-950 shadow-glow transition hover:-translate-y-0.5 hover:bg-brass-300">Book Now <i data-lucide="arrow-right" class="h-4 w-4 transition group-hover:translate-x-1"></i></a>
                 <a href="tel:{{ $business['phone_href'] }}" class="inline-flex items-center gap-2 rounded-full border border-white/30 bg-navy-950/40 px-8 py-4 text-sm font-bold text-white backdrop-blur transition hover:bg-white hover:text-navy-950"><i data-lucide="phone" class="h-4 w-4"></i>{{ $business['phone'] }}</a>

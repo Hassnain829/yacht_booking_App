@@ -6,6 +6,7 @@
 
 @php
     $business = site();
+    $copy = app(App\Services\SiteContentService::class)->get('contact'); // Admin → Website → Pages (10.C.4)
     $guestOptions = App\Services\ContactService::GUEST_RANGES;
     // "Open now" from the opening and closing times in Settings → Business details (Chicago time).
     $clock = now(config('app.display_timezone'))->format('H:i');
@@ -24,8 +25,8 @@
 
 @section('content')
     <x-page-hero image="images/site/contact-hero.webp" crumb="Contact Us" image-class="opacity-50" overlay-class="from-navy-950/85 via-navy-950/40 to-navy-950"
-                 intro="Questions, custom events or group quotes — our crew replies within the hour{{ $business['hours'] !== '' ? ' ('.$business['hours'].')' : '' }}.">
-        Let's plan your <em>day on the water</em>
+                 :intro="$copy['hero_text']">
+        {{ App\Services\SiteContentService::accent($copy['hero_title']) }}
     </x-page-hero>
 
     <section class="py-12 md:py-16">

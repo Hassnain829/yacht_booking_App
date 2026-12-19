@@ -203,23 +203,27 @@ function showCounters() {
 
 /**
  * The sidebar stays on screen between pages (data-turbo-permanent): take each item's fresh state — which one is the
- * page's own, the counts — from the new page's copy. Same items in the same order (the layout draws them), so only
- * their insides change. Its scroll position is put back after the page is drawn (turbo:render, above); icons are
- * drawn again by renderIcons().
+ * page's own, the counts, each group's "waiting" number — from the new page's copy. Same items in the same order (the
+ * layout draws them), so only they change; a group the admin opened stays open, and the new page's own group opens
+ * (the groups are an accordion: <details name="admin-nav">, one open at a time). Its scroll position is put back after
+ * the page is drawn (turbo:render, above); icons are drawn again by renderIcons().
  */
 function refreshSidebar(sidebar, newBody) {
     const fresh = newBody?.querySelector?.('#admin-sidebar [data-admin-nav]');
     const nav = sidebar.querySelector('[data-admin-nav]');
     if (!(fresh instanceof HTMLElement) || !(nav instanceof HTMLElement)) return;
-    const now = [...nav.querySelectorAll('li')];
-    const next = [...fresh.querySelectorAll('li')];
+    const parts = 'li, [data-nav-sum]';
+    const now = [...nav.querySelectorAll(parts)];
+    const next = [...fresh.querySelectorAll(parts)];
     if (now.length === next.length) {
-        now.forEach((item, i) => {
-            if (item.innerHTML !== next[i].innerHTML) item.innerHTML = next[i].innerHTML;
+        now.forEach((part, i) => {
+            if (part.outerHTML !== next[i].outerHTML) part.replaceWith(document.importNode(next[i], true));
         });
     } else {
         nav.innerHTML = fresh.innerHTML;
     }
+    const group = nav.querySelector('[aria-current="page"]')?.closest('details');
+    if (group instanceof HTMLDetailsElement && !group.open) group.open = true;
 }
 
 const NAV_SCROLL_KEY = 'admin-nav-scroll';
@@ -318,7 +322,10 @@ function guardForm(form) {
     };
     form.addEventListener('input', mark);
     form.addEventListener('change', mark);
-    form.addEventListener('submit', () => {
+    form.addEventListener('submit', (event) => {
+        // A preview opens in a new tab (formtarget="_blank", the legal pages): nothing is saved, so this page still asks.
+        const target = event.submitter?.getAttribute('formtarget') ?? form.getAttribute('target');
+        if (target === '_blank') return;
         unsaved = false;
     });
     addLeaveGuard(() => form.isConnected && unsaved); // another admin page (Turbo) asks too

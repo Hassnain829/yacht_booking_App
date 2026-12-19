@@ -7,8 +7,10 @@
 
 @php
     $id = $attributes->get('id', 'f-'.str_replace(['[', ']', '.'], '-', $name));
-    $message = $error ?? $errors->first($name);
-    $selected = (string) old($name, $value);
+    // A nested name (tiles[0][title]) is read with dots, as Laravel stores old input and errors (10.C.3).
+    $key = str_ends_with($name, '[]') ? $name : str_replace(['[', ']'], ['.', ''], $name);
+    $message = $error ?? $errors->first($key);
+    $selected = (string) old($key, $value);
     $describedBy = trim(($hint ? $id.'-hint ' : '').($message ? $id.'-error' : ''));
 @endphp
 

@@ -3,7 +3,9 @@
 
 @php
     $id = $attributes->get('id', 'f-'.str_replace(['[', ']', '.'], '-', $name));
-    $message = $error ?? $errors->first($name);
+    // A nested name (tiles[0][title]) is read with dots, as Laravel stores old input and errors (10.C.3).
+    $key = str_ends_with($name, '[]') ? $name : str_replace(['[', ']'], ['.', ''], $name);
+    $message = $error ?? $errors->first($key);
     $describedBy = trim(($hint ? $id.'-hint ' : '').($message ? $id.'-error' : ''));
 @endphp
 
@@ -18,7 +20,7 @@
                   'mt-2 w-full rounded-xl border bg-white px-4 py-3.5 text-sm text-navy-950 transition focus:outline-hidden focus:ring-4',
                   'border-navy-200 focus:border-navy-950 focus:ring-navy-100' => ! $message,
                   'border-red-500 focus:border-red-600 focus:ring-red-100' => $message,
-              ]) }}>{{ old($name, $value) }}</textarea>
+              ]) }}>{{ old($key, $value) }}</textarea>
     @if ($hint)
         <p id="{{ $id }}-hint" class="mt-1.5 text-xs text-navy-500">{{ $hint }}</p>
     @endif

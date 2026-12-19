@@ -11,9 +11,9 @@ final class IconNames
 {
     /** @var list<string> */
     public const PICKER = [
-        'anchor', 'bath', 'bed-double', 'briefcase', 'building-2', 'camera', 'clock', 'cloud-sun', 'compass',
+        'anchor', 'badge-dollar-sign', 'bath', 'bed-double', 'briefcase', 'building-2', 'camera', 'clock', 'cloud-sun', 'compass',
         'gift', 'heart', 'heart-handshake', 'image', 'life-buoy', 'lightbulb', 'map-pin', 'monitor', 'music',
-        'navigation', 'party-popper', 'sailboat', 'ship-wheel', 'smartphone', 'smile', 'snowflake', 'sparkles',
+        'navigation', 'party-popper', 'sailboat', 'shield-check', 'ship-wheel', 'smartphone', 'smile', 'snowflake', 'sparkles',
         'star', 'sun', 'sunset', 'tag', 'timer', 'users', 'utensils', 'waves', 'wine', 'zap',
     ];
 

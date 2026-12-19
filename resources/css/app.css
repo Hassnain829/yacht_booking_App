@@ -546,8 +546,49 @@
         list-style: disc;
         padding-left: 1.25rem;
     }
+    .legal ol {
+        margin-top: 1rem;
+        list-style: decimal;
+        padding-left: 1.5rem;
+    }
     .legal li + li {
         margin-top: 0.5rem;
+    }
+    .legal li > ul,
+    .legal li > ol {
+        margin-top: 0.5rem;
+    }
+    .legal h3 {
+        scroll-margin-top: 7rem;
+    }
+    .legal blockquote {
+        margin-top: 1rem;
+        border-left: 3px solid var(--color-brass-300);
+        padding-left: 1rem;
+        color: var(--color-navy-600);
+    }
+    .legal hr {
+        margin-top: 2rem;
+        border-color: var(--color-navy-100);
+    }
+    .legal code {
+        border-radius: 0.25rem;
+        background: var(--color-navy-50);
+        padding: 0.1rem 0.3rem;
+        font-size: 0.875em;
+    }
+    /* A table (Markdown, 10.C.5) scrolls sideways on a phone instead of widening the page. */
+    .legal-table {
+        position: relative;
+        margin-top: 1rem;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .legal-table::-webkit-scrollbar {
+        display: none;
+    }
+    .legal .legal-table table {
+        margin-top: 0;
     }
     .legal a {
         font-weight: 700;

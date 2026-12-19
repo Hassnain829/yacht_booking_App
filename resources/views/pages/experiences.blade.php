@@ -5,6 +5,7 @@
 ])
 
 @php
+    $pageCopy = app(App\Services\SiteContentService::class)->get('experiences'); // Admin → Website → Pages (10.C.4)
     $business = site();
     $chipOn = 'inline-flex shrink-0 items-center gap-2 rounded-full bg-navy-950 px-5 py-2.5 text-sm font-bold text-white';
     $chipOff = 'inline-flex shrink-0 items-center gap-2 rounded-full border border-navy-200 px-5 py-2.5 text-sm font-bold text-navy-700 hover:border-navy-950';
@@ -24,8 +25,8 @@
 
 @section('content')
     <x-page-hero image="images/site/experiences-hero.webp" crumb="Experiences" image-class="opacity-45" overlay-class="from-navy-950/85 via-navy-950/40 to-navy-950"
-                 intro="Chicago's favourite ways to spend a few hours on the water — each with its own route and departure times, planned by our captains. Pick one, choose your yacht and how many hours, and we handle the rest.">
-        Experiences <em>&amp; Events</em>
+                 :intro="$pageCopy['hero_text']">
+        {{ App\Services\SiteContentService::accent($pageCopy['hero_title']) }}
     </x-page-hero>
 
     {{-- Category filter: plain links (work without JS); resources/js/pages/experiences.js filters instantly. A category

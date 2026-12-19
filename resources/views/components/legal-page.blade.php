@@ -1,10 +1,11 @@
 {{--
     Legal / long-form page: photo hero, "On this page" menu, text in .legal styles.
-    <x-legal-page crumb="Privacy Policy" image="…" updated="2026-11-21" :toc="['collect' => 'What we collect', …]">
+    <x-legal-page crumb="Privacy Policy" image="…" updated="2026-11-21" :toc="['what-we-collect' => 'What we collect', …]">
         <x-slot:heading>Privacy <em>Policy</em></x-slot:heading>
-        <h2 id="collect">What we collect</h2> …
+        <h2 id="what-we-collect">What we collect</h2> …
     </x-legal-page>
-    DRAFT TEXT: must be reviewed by the client (and a lawyer) before launch. Phase 10 moves it into the CMS.
+    Since 10.C.5 the text comes from Admin → Website → Legal pages (pages/legal/show.blade.php). DRAFT TEXT until the
+    client (and a lawyer) review it before launch — the local-only banner says so.
 --}}
 @props(['crumb', 'image', 'updated', 'intro' => null, 'toc' => []])
 

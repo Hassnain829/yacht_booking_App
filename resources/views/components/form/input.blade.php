@@ -11,7 +11,9 @@
 
 @php
     $id = $attributes->get('id', 'f-'.str_replace(['[', ']', '.'], '-', $name));
-    $message = $error ?? $errors->first(str_replace(['[', ']'], ['.', ''], $name));
+    // A nested name (tiles[0][title]) is read with dots, as Laravel stores old input and errors (10.C.3).
+    $key = str_ends_with($name, '[]') ? $name : str_replace(['[', ']'], ['.', ''], $name);
+    $message = $error ?? $errors->first($key);
     $describedBy = trim(($hint ? $id.'-hint ' : '').($message ? $id.'-error' : ''));
 @endphp
 
@@ -24,7 +26,7 @@
             <i data-lucide="{{ $icon }}" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-400"></i>
         @endif
         <input id="{{ $id }}" name="{{ $name }}" type="{{ $type }}"
-               @if ($type !== 'password') value="{{ old($name, $value) }}" @endif
+               @if ($type !== 'password') value="{{ old($key, $value) }}" @endif
                @required($required)
                @if ($message) aria-invalid="true" @endif
                @if ($describedBy) aria-describedby="{{ $describedBy }}" @endif

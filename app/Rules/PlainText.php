@@ -13,13 +13,16 @@ use Illuminate\Translation\PotentiallyTranslatedString;
  */
 final class PlainText implements ValidationRule
 {
+    /** @param  string  $message  what to say instead (e.g. the legal pages, whose text is Markdown) */
+    public function __construct(private string $message = 'Please use plain text here (no HTML).') {}
+
     /**
      * @param  Closure(string, ?string=): PotentiallyTranslatedString  $fail
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         if (is_string($value) && preg_match('~<\s*/?\s*[a-z!?][^>]*>~i', $value) === 1) {
-            $fail('Please use plain text here (no HTML).');
+            $fail($this->message);
         }
     }
 }

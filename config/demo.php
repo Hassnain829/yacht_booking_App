@@ -167,28 +167,6 @@ return [
         ['slug' => 'ice', 'name' => 'Cooler & ice package', 'description' => 'Two coolers stocked with ice & water', 'price_cents' => 4500, 'unit' => 'flat', 'icon' => 'snowflake'],
     ],
 
-    // Site content the admin will edit in Phase 10 (reviews and FAQs moved to their tables in 10.C.2).
-    'content' => [
-        'stats' => [
-            ['value' => 25, 'suffix' => 'K+', 'label' => 'Guests hosted'],
-            ['value' => 4800, 'suffix' => '+', 'label' => 'Charters'],
-            ['value' => 20, 'suffix' => '+', 'label' => 'Licensed captains'],
-            ['value' => 4, 'suffix' => '', 'label' => 'Chicago harbors'],
-        ],
-        'trusted_by' => ['Lakeview Partners', 'Northwind Group', 'Loop Capital Co.', 'Riverside Health', 'Union Station Labs', 'Wacker & Co.'],
-        // Home "Moments from the water" (10.A, D33): free stock (Unsplash License), credits in PLAN §10.A.
-        'gallery' => [
-            ['image' => 'images/site/skyline-night.webp', 'alt' => 'The Chicago skyline at dusk from Lake Michigan', 'caption' => 'Skyline at dusk'],
-            ['image' => 'images/site/woman-boat.webp', 'alt' => 'A guest standing on the bow of a yacht on open water', 'caption' => 'On the bow'],
-            ['image' => 'images/site/river-sunset.webp', 'alt' => 'The Chicago River reflecting the city at sunset', 'caption' => 'River at sunset'],
-            ['image' => 'images/site/motor-yacht.webp', 'alt' => 'A white motor yacht cruising at speed', 'caption' => 'Full speed ahead'],
-            ['image' => 'images/site/sunset-bigboat.webp', 'alt' => 'A large yacht at sunset', 'caption' => 'Golden hour'],
-            ['image' => 'images/site/ferris-wheel.webp', 'alt' => 'The Navy Pier Ferris wheel against a blue sky', 'caption' => 'Navy Pier'],
-            ['image' => 'images/site/river-boats.webp', 'alt' => 'Boats on the Chicago River between the bridges', 'caption' => 'River architecture'],
-            ['image' => 'images/site/yacht-dock-sunset.webp', 'alt' => 'A yacht at the dock at sunset', 'caption' => 'Back at the harbor'],
-        ],
-    ],
-
     // Settings that move to the `settings` table in Phase 3.
     'pricing' => [
         'weekend_multiplier_bp' => 11500, // Fri, Sat, Sun

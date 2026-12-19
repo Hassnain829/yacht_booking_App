@@ -10,6 +10,7 @@ use App\Models\Boat;
 use App\Models\Captain;
 use App\Models\Experience;
 use App\Models\Faq;
+use App\Models\GalleryPhoto;
 use App\Models\Harbor;
 use App\Models\Media;
 use App\Models\Review;
@@ -57,7 +58,7 @@ class PublicCatalog
     public const CACHE_KEY = 'catalog.public.v3';
 
     /** The website's own content (10.C: reviews, FAQs), cached apart from the catalog and cleared with it. */
-    public const CONTENT_CACHE_KEY = 'catalog.content.v1';
+    public const CONTENT_CACHE_KEY = 'catalog.content.v2';
 
     /** @var array{harbors: list<array<string, mixed>>, experiences: list<array<string, mixed>>, addons: list<array<string, mixed>>, yachts: list<array<string, mixed>>, crew: list<array<string, mixed>>}|null */
     private ?array $payload = null;
@@ -206,16 +207,17 @@ class PublicCatalog
         ]);
     }
 
-    /** Editable page content still in demo config (stats, trusted by, gallery) until the home page editor (10.C.3–4). */
-    public function content(string $key): mixed
+    /**
+     * The home page's "Moments from the water" (10.C.4, Admin → Website → Gallery): the first eight shown photos, in
+     * order — `image` is the photo's address, `alt`, `caption`.
+     *
+     * @return Collection<int, Fluent>
+     */
+    public function gallery(): Collection
     {
-        $value = config("demo.content.$key");
-
-        if (is_array($value) && array_is_list($value)) {
-            return collect($value)->map(fn ($item) => is_array($item) ? new Fluent($item) : $item);
-        }
-
-        return is_array($value) ? new Fluent($value) : $value;
+        // The address is made here, not cached: it depends on the request's host.
+        return $this->built['gallery'] ??= collect($this->siteContent()['gallery'])
+            ->map(fn (array $photo) => new Fluent(['image' => SiteContentService::imageUrl($photo['path']), 'alt' => $photo['alt'], 'caption' => $photo['caption']]));
     }
 
     /**
@@ -226,7 +228,7 @@ class PublicCatalog
     /**
      * Reviews and questions as plain arrays, cached for a day and cleared by their model events (flush()).
      *
-     * @return array{reviews: list<array{name: string, trip: ?string, rating: int, quote: string}>, faqs: list<array{question: string, answer: string, places: list<string>}>}
+     * @return array{reviews: list<array{name: string, trip: ?string, rating: int, quote: string}>, faqs: list<array{question: string, answer: string, places: list<string>}>, gallery: list<array{path: string, alt: string, caption: ?string}>}
      */
     private function siteContent(): array
     {
@@ -238,6 +240,9 @@ class PublicCatalog
                 'question' => $faq->question,
                 'answer' => $faq->answer,
                 'places' => array_keys(array_filter(Faq::PLACES, fn (string $column) => (bool) $faq->getAttribute($column))),
+            ])->all(),
+            'gallery' => GalleryPhoto::query()->shown()->limit(GalleryPhoto::SHOWN_MAX)->get()->map(fn (GalleryPhoto $photo) => [
+                'path' => $photo->image_path, 'alt' => $photo->alt, 'caption' => $photo->caption,
             ])->all(),
         ]);
     }

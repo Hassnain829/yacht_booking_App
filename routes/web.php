@@ -23,8 +23,10 @@ use App\Http\Controllers\Admin\ExperienceController as AdminExperienceController
 use App\Http\Controllers\Admin\FailedJobController as AdminFailedJobController;
 use App\Http\Controllers\Admin\FaqController as AdminFaqController;
 use App\Http\Controllers\Admin\FinanceController as AdminFinanceController;
+use App\Http\Controllers\Admin\GalleryPhotoController as AdminGalleryPhotoController;
 use App\Http\Controllers\Admin\HarborController as AdminHarborController;
 use App\Http\Controllers\Admin\InboxController as AdminInboxController;
+use App\Http\Controllers\Admin\LegalPageController as AdminLegalPageController;
 use App\Http\Controllers\Admin\ListingReviewController as AdminListingReviewController;
 use App\Http\Controllers\Admin\NotificationController as AdminNotificationController;
 use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
@@ -33,6 +35,7 @@ use App\Http\Controllers\Admin\PromoCodeController as AdminPromoCodeController;
 use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\Admin\WebsiteContentController as AdminWebsiteContentController;
 use App\Http\Controllers\BookingCardController;
 use App\Http\Controllers\BookingConfirmationController;
 use App\Http\Controllers\BookingController;
@@ -50,6 +53,7 @@ use App\Http\Controllers\ContactController;
 use App\Http\Controllers\ExperienceController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\ListingController;
 use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\Owner\BoatController as OwnerBoatController;
@@ -377,10 +381,25 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
         Route::put('/{policy}', 'update')->middleware('throttle:admin-sensitive')->name('update');
     });
 
-    // The website's own content (10.C.2): guest reviews (+ the overall rating) and questions. No Trash: deleting
+    // The website's page copy (10.C.3 home page, 10.C.4 About / Experiences / Contact), saved per page.
+    Route::controller(AdminWebsiteContentController::class)->prefix('website')->name('website.')->group(function () {
+        Route::get('/home', 'home')->name('home');
+        Route::put('/home', 'updateHome')->middleware('throttle:uploads')->name('home.update');
+        Route::get('/pages', 'pages')->name('pages');
+        Route::put('/pages', 'updatePages')->middleware('throttle:admin')->name('pages.update');
+    });
+    // 10.C.5: Terms / Privacy / Cancellation policy — each save is a new version; Preview opens the page unsaved.
+    Route::controller(AdminLegalPageController::class)->prefix('website/legal')->name('website.legal')->where(['page' => 'terms|privacy|cancellation', 'version' => $ulid])->group(function () {
+        Route::get('/', 'index');
+        Route::get('/{page}', 'edit')->name('.edit');
+        Route::put('/{page}', 'update')->middleware('throttle:admin')->name('.update');
+        Route::put('/{page}/preview', 'preview')->middleware('throttle:admin')->name('.preview');
+        Route::get('/{page}/versions/{version}', 'version')->name('.version');
+    });
+    // The website's own content (10.C.2): guest reviews (+ the overall rating) and questions; 10.C.4: the gallery. No Trash: deleting
     // one is final and needs a reason and the password (like amenities).
     Route::put('reviews/rating', [AdminReviewController::class, 'rating'])->middleware('throttle:admin')->name('reviews.rating');
-    foreach (['reviews' => ['review', AdminReviewController::class], 'faqs' => ['faq', AdminFaqController::class]] as $prefix => [$param, $controller]) {
+    foreach (['reviews' => ['review', AdminReviewController::class], 'faqs' => ['faq', AdminFaqController::class], 'gallery' => ['photo', AdminGalleryPhotoController::class]] as $prefix => [$param, $controller]) {
         Route::controller($controller)->prefix($prefix)->name($prefix.'.')->where([$param => $ulid])->group(function () use ($param) {
             Route::get('/', 'index')->name('index');
             Route::get('/create', 'create')->name('create');
@@ -463,10 +482,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'verified'
     });
 });
 
-// Legal pages (Phase 10: editable in the admin CMS).
-Route::view('/terms', 'pages.legal.terms')->name('legal.terms');
-Route::view('/privacy', 'pages.legal.privacy')->name('legal.privacy');
-Route::view('/cancellation-policy', 'pages.legal.cancellation')->name('legal.cancellation');
+// Legal pages (10.C.5: edited in Admin → Website → Legal pages, LegalPageService).
+Route::get('/terms', LegalPageController::class)->defaults('page', 'terms')->name('legal.terms');
+Route::get('/privacy', LegalPageController::class)->defaults('page', 'privacy')->name('legal.privacy');
+Route::get('/cancellation-policy', LegalPageController::class)->defaults('page', 'cancellation')->name('legal.cancellation');
 
 /*
 |--------------------------------------------------------------------------

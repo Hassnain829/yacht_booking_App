@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Phase1;
 
+use App\Models\CancellationPolicy;
 use App\Models\CustomerPaymentMethod;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -117,6 +118,11 @@ class AccountPagesTest extends TestCase
 
     public function test_cancellation_policy_matches_the_refund_rules(): void
     {
+        // Since 10.C.5 the table comes from the live policies (Catalog → Cancellation policies), not fixed text.
+        CancellationPolicy::factory()->flexible()->create(['sort' => 1]);
+        CancellationPolicy::factory()->create(['sort' => 2]);
+        CancellationPolicy::factory()->strict()->create(['sort' => 3]);
+
         $this->get('/cancellation-policy')
             ->assertSee('24 hours or more before the start')
             ->assertSee('5 days (120 hours) or more before')

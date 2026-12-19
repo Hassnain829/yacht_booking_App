@@ -8,46 +8,49 @@
     $counts = collect($actions ?? app(\App\Support\Admin\AdminSummary::class)->actions())->mapWithKeys(fn ($a) => [$a[1] => $a[2]]); // real (the inbox since 9.1)
     $refundsToApprove = \App\Models\Refund::query()->awaitingApproval()->count(); // real since 5.4 (D23)
     $openDisputes = \App\Models\Dispute::query()->whereNotIn('status', \App\Models\Dispute::CLOSED)->count(); // real since 5.5
+    // The sidebar (10.C.5, the user: "menu complex hai"): the daily work always on top, the rest in five groups that
+    // open and close — one at a time (<details name>), the page's own group open. A closed group shows how many of
+    // its items are waiting. Same items in the same order on every page (ui/admin.js refreshes them in place).
+    $daily = [
+        ['dashboard', 'layout-dashboard', 'Dashboard', route('admin.dashboard'), null],
+        ['bookings', 'calendar-check', 'Bookings', route('admin.bookings.index'), $refundsToApprove ?: null],
+        ['inbox', 'inbox', 'Inbox', route('admin.inbox.index'), $counts['New messages'] ?: null],
+        ['complaints', 'message-square-warning', 'Complaints', route('admin.complaints.index'), $counts['Open complaints'] ?: null],
+    ];
     $groups = [
-        'Overview' => [
-            ['dashboard', 'layout-dashboard', 'Dashboard', route('admin.dashboard'), null],
-        ],
-        'Operations' => [
-            ['bookings', 'calendar-check', 'Bookings', route('admin.bookings.index'), $refundsToApprove ?: null],
-            ['captains', 'ship-wheel', 'Captains', route('admin.captains.index'), ($counts['Captain applications'] + $counts['License changes to review']) ?: null],
-            ['complaints', 'message-square-warning', 'Complaints', route('admin.complaints.index'), $counts['Open complaints'] ?: null],
-            ['inbox', 'inbox', 'Inbox', route('admin.inbox.index'), $counts['New messages'] ?: null],
-        ],
-        'Fleet' => [
+        'fleet' => ['Boats & crew', [
             ['boats', 'sailboat', 'Boats', route('admin.boats.index'), null],
             ['listings', 'clipboard-check', 'Listing reviews', route('admin.listings.index'), $counts['Listings to review'] ?: null],
+            ['captains', 'ship-wheel', 'Captains', route('admin.captains.index'), ($counts['Captain applications'] + $counts['License changes to review']) ?: null],
             ['harbors', 'anchor', 'Harbors', route('admin.harbors.index'), null],
             ['amenities', 'list-checks', 'Amenities', route('admin.amenities.index'), null],
-        ],
-        'Catalog' => [
+        ]],
+        'money' => ['Money', [
+            ['finance', 'wallet', 'Overview', route('admin.finance.index'), null],
+            ['payments', 'credit-card', 'Payments', route('admin.payments.index'), $openDisputes ?: null],
+            ['payouts', 'landmark', 'Payouts', route('admin.payouts.index'), $counts['Withdrawals to approve'] ?: null],
+        ]],
+        'catalog' => ['Trips & offers', [
             ['experiences', 'sparkles', 'Experiences', route('admin.experiences.index'), null],
             ['addons', 'gift', 'Add-ons', route('admin.addons.index'), null],
-            ['policies', 'shield-check', 'Cancellation policies', route('admin.policies.index'), null],
             ['promos', 'tag', 'Promo codes', route('admin.promo-codes.index'), null],
-        ],
-        // The website's own content (10.C).
-        'Website' => [
+            ['policies', 'shield-check', 'Cancellation policies', route('admin.policies.index'), null],
+        ]],
+        // The website's own content (10.C): the home page and its sections, then the other pages.
+        'website' => ['Website', [
+            ['website-home', 'house', 'Home page', route('admin.website.home'), null],
+            ['gallery', 'images', 'Gallery', route('admin.gallery.index'), null],
             ['reviews', 'star', 'Reviews', route('admin.reviews.index'), null],
             ['faqs', 'message-circle-question-mark', 'FAQs', route('admin.faqs.index'), null],
-        ],
-        'Finance' => [
-            ['finance', 'wallet', 'Overview', route('admin.finance.index'), null],
-            ['payouts', 'landmark', 'Payouts', route('admin.payouts.index'), $counts['Withdrawals to approve'] ?: null],
-            ['payments', 'credit-card', 'Payments', route('admin.payments.index'), $openDisputes ?: null],
-        ],
-        'People' => [
+            ['website-pages', 'file-text', 'Pages', route('admin.website.pages'), null],
+            ['website-legal', 'scale', 'Legal pages', route('admin.website.legal.edit', 'terms'), null],
+        ]],
+        'system' => ['Users & settings', [
             ['users', 'users', 'Users', route('admin.users.index'), null],
-        ],
-        'System' => [
             ['settings', 'settings', 'Settings', route('admin.settings'), null],
             ['audit', 'scroll-text', 'Audit log', route('admin.audit.index'), null],
             ['failed-jobs', 'triangle-alert', 'Failed jobs', route('admin.failed-jobs.index'), \Illuminate\Support\Facades\DB::table('failed_jobs')->count() ?: null],
-        ],
+        ]],
     ];
     $title = ($title ?? 'Admin').' · Admin';
 @endphp
@@ -74,25 +77,28 @@
         </div>
         {{-- Scrolls on short screens (wheel / touch) without showing a scrollbar. --}}
         <nav class="no-scrollbar flex-1 overflow-y-auto px-3 py-4" data-admin-nav>
-            @foreach ($groups as $group => $items)
-                <p class="px-3 pb-1.5 pt-3.5 text-[10px] font-bold uppercase tracking-[0.25em] text-white/40 first:pt-0">{{ $group }}</p>
-                <ul class="space-y-0.5">
-                    @foreach ($items as [$key, $icon, $label, $url, $badge])
-                        <li>
-                            <a href="{{ $url }}" @class([
-                                'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition',
-                                'bg-white/10 text-white' => ($active ?? '') === $key,
-                                'text-white/65 hover:bg-white/5 hover:text-white' => ($active ?? '') !== $key,
-                            ]) @if (($active ?? '') === $key) aria-current="page" @endif>
-                                <i data-lucide="{{ $icon }}" @class(['h-4 w-4 shrink-0', 'text-brass-300' => ($active ?? '') === $key])></i>
-                                <span class="flex-1">{{ $label }}</span>
-                                @if ($badge)
-                                    <span class="rounded-full bg-brass-400 px-2 py-0.5 text-[10px] font-extrabold text-navy-950">{{ $badge }}</span>
-                                @endif
-                            </a>
-                        </li>
-                    @endforeach
-                </ul>
+            <ul class="space-y-0.5">
+                @foreach ($daily as $item)
+                    @include('partials.admin-nav-item', ['item' => $item])
+                @endforeach
+            </ul>
+            @foreach ($groups as $groupKey => [$groupLabel, $items])
+                @php
+                    $isOpen = collect($items)->contains(fn ($item) => $item[0] === ($active ?? ''));
+                    $waiting = collect($items)->sum(fn ($item) => (int) $item[4]);
+                @endphp
+                <details name="admin-nav" class="group/nav mt-3 border-t border-white/10 pt-2" data-nav-group="{{ $groupKey }}" @if ($isOpen) open @endif>
+                    <summary class="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-[0.2em] text-white/55 transition hover:bg-white/5 hover:text-white [&::-webkit-details-marker]:hidden">
+                        <span class="flex-1">{{ $groupLabel }}</span>
+                        <span data-nav-sum @class(['rounded-full bg-brass-400 px-2 py-0.5 text-[10px] font-extrabold tracking-normal text-navy-950 group-open/nav:hidden', 'hidden' => $waiting === 0])>{{ $waiting }}<span class="sr-only"> waiting</span></span>
+                        <i data-lucide="chevron-right" class="h-4 w-4 shrink-0 transition-transform group-open/nav:rotate-90"></i>
+                    </summary>
+                    <ul class="mt-0.5 space-y-0.5">
+                        @foreach ($items as $item)
+                            @include('partials.admin-nav-item', ['item' => $item])
+                        @endforeach
+                    </ul>
+                </details>
             @endforeach
         </nav>
         <div class="shrink-0 border-t border-white/10 p-3">
